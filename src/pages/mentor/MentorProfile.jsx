@@ -168,7 +168,7 @@ export default function MentorProfile() {
             <div className={card}><button onClick={startEdit} className="btn-secondary w-full">Editar perfil</button></div>
           )}
           {!profile.own && user.role === "mentor" && (
-            <div className={card}><button onClick={chat} className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-brand-gradient px-3 py-2 text-sm font-semibold text-white hover:brightness-110"><MessageSquare className="h-4 w-4" /> Conversar</button></div>
+            <div className={card}><button onClick={chat} className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-navy px-3 py-2 text-sm font-semibold text-white hover:brightness-110"><MessageSquare className="h-4 w-4" /> Conversar</button></div>
           )}
           {user.role === "student" && (
             <div className={card}>
@@ -180,7 +180,7 @@ export default function MentorProfile() {
                     <option value="">Selecione um projeto</option>
                     {myProjects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
                   </select>
-                  <button disabled={!projectId} onClick={() => act(() => { api.requestMentorship(projectId, profile.id); setProjectId(""); }, "Solicitação enviada ao mentor.")} className="mt-2 w-full rounded-md bg-brand-gradient px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">Enviar solicitação</button>
+                  <button disabled={!projectId} onClick={() => act(() => { api.requestMentorship(projectId, profile.id); setProjectId(""); }, "Solicitação enviada ao mentor.")} className="mt-2 w-full rounded-md bg-navy px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">Enviar solicitação</button>
                 </>
               )}
             </div>

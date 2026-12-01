@@ -138,10 +138,9 @@ function AppWindow() {
 function Hero() {
   return (
     <section className="relative flex h-[100svh] min-h-[680px] flex-col overflow-hidden pt-16" aria-labelledby="hero-title">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[70%] bg-[radial-gradient(60%_60%_at_50%_0%,#DCE7FF_0%,rgba(237,243,255,0.6)_45%,rgba(255,255,255,0)_100%)]" />
       <div className="wrap relative mx-auto flex w-full max-w-content flex-1 flex-col items-center px-4 pt-14 text-center sm:px-6 sm:pt-20" data-enter>
         <span className="inline-flex items-center gap-2 rounded-full border border-line-soft bg-white px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-logo-gradient" /> <span className="hidden sm:inline">Para estudantes e mentores ·</span> 5 áreas STEAM
+          <span className="h-1.5 w-1.5 rounded-full bg-blue" /> <span className="hidden sm:inline">Para estudantes e mentores ·</span> 5 áreas STEAM
         </span>
         <h1 id="hero-title" className="mt-5 max-w-[22ch] text-[40px] font-medium leading-[1.02] tracking-[-0.04em] text-ink sm:text-[56px] lg:text-[72px]">
           Portfólio de projetos STEAM para estudantes
@@ -153,7 +152,7 @@ function Hero() {
           <Link to={SIGNUP} className="btn-primary w-full sm:w-auto">Criar conta de estudante <ArrowRight className="h-4 w-4" /></Link>
           <Link to={MENTOR} className="btn-secondary w-full sm:w-auto">Ver o portal do mentor</Link>
         </div>
-        <div className="relative mt-10 min-h-0 w-full flex-1 overflow-hidden [mask-image:linear-gradient(to_bottom,#000_78%,transparent)]">
+        <div className="relative mt-10 min-h-0 w-full flex-1 overflow-hidden">
           <AppWindow />
         </div>
       </div>
@@ -379,7 +378,7 @@ function Close() {
         <div>
           <img src="/favicon.png" alt="" className="h-14 w-14" />
           <h2 id="close-title" className="mt-8 max-w-[14ch] text-[44px] font-medium leading-[1] tracking-[-0.04em] text-ink sm:text-7xl lg:text-[84px]">
-            Sua conta no <span className="bg-logo-gradient bg-clip-text text-transparent">WitHub</span>
+            Sua conta no <span className="text-blue">WitHub</span>
           </h2>
           <p className="mt-6 max-w-[44ch] text-lg text-muted">Cadastro com nome, e-mail e instituição de ensino. Depois é só publicar o primeiro projeto.</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">

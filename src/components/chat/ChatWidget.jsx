@@ -24,7 +24,7 @@ export default function ChatWidget() {
         </div>
       )}
       <button onClick={() => setOpen((v) => !v)} aria-label="Abrir chat dos mentores" aria-expanded={open}
-        className="relative flex h-14 w-14 items-center justify-center rounded-full bg-brand-gradient text-white shadow-raised transition hover:brightness-110">
+        className="relative flex h-14 w-14 items-center justify-center rounded-full bg-navy text-white shadow-raised transition hover:brightness-110">
         <MessageSquare className="h-6 w-6" />
         {unread > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold">{unread}</span>}
       </button>

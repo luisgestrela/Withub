@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Briefcase, Building2, BookOpen, Link2, Lock, Mail, User } from "lucide-react";
+import Logo from "../ui/Logo";
 import Notice from "../ui/Notice";
 import Avatar from "../ui/Avatar";
 import { Field, fieldClass, plainFieldClass } from "../ui/FormField";
@@ -13,7 +14,7 @@ const empty = {
   links: { linkedin: "", github: "", portfolio: "" }, photo: "", terms: false,
 };
 
-export default function MentorSignup({ initialMode = "signup", onSwitch }) {
+export default function MentorSignup({ headRef, initialMode = "signup", onSwitch }) {
   const navigate = useNavigate();
   const [mode, setMode] = useState(initialMode);
   const [m, setM] = useState(empty);
@@ -52,23 +53,27 @@ export default function MentorSignup({ initialMode = "signup", onSwitch }) {
     }
   };
   const tab = (md, label) => (
-    <button type="button" onClick={() => { setMode(md); setNotice(null); }} role="tab" aria-selected={mode === md} className={`min-h-[40px] w-full rounded-full text-sm font-semibold transition ${mode === md ? "bg-white text-ink shadow-card" : "text-muted hover:text-ink"}`}>{label}</button>
+    <button type="button" onClick={() => { setMode(md); setNotice(null); }} className={`w-full rounded-md py-2.5 text-sm font-semibold transition ${mode === md ? "bg-white text-ink shadow-sm ring-1 ring-line-soft" : "text-muted hover:text-ink"}`}>{label}</button>
   );
 
   return (
     <>
-      <h1 className="text-[32px] font-medium leading-tight tracking-[-0.03em] text-ink">{mode === "signup" ? "Cadastro de mentor" : "Entrar como mentor"}</h1>
-      <p className="mt-1.5 text-sm text-muted">{mode === "signup" ? "Crie sua conta para acompanhar projetos, avaliar e conversar com outros mentores." : "Acesse com o e-mail que você cadastrou."}</p>
+      <div className="mb-6 flex items-center justify-between lg:hidden">
+        <Logo />
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-graphite px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white"><Briefcase className="h-3.5 w-3.5" /> Portal do Mentor</span>
+      </div>
+      <h2 ref={headRef} tabIndex={-1} className="text-3xl font-extrabold tracking-tight text-ink focus:outline-none">{mode === "signup" ? "Cadastro de mentor" : "Entrar como mentor"}</h2>
+      <p className="mt-1 text-sm text-muted">{mode === "signup" ? "Crie sua conta para acompanhar projetos, avaliar e conversar com outros mentores." : "Acesse com o e-mail que você cadastrou."}</p>
 
-      <div>
-        <div role="tablist" aria-label="Criar conta ou entrar" className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-cloud p-1">{tab("signup", "Criar conta")}{tab("signin", "Entrar")}</div>
-        <div className="mt-6"><Notice notice={notice} /></div>
+      <div className="mt-6 rounded-xl border border-line-soft bg-white p-5 shadow-xl shadow-slate-200/50 sm:p-6">
+        <div className="mb-5 flex gap-1 rounded-lg border border-line-soft bg-slate-50 p-1">{tab("signup", "Criar conta")}{tab("signin", "Entrar")}</div>
+        <Notice notice={notice} />
         <form className="space-y-4" onSubmit={submit} noValidate>
           {mode === "signin" ? (
             <>
               <Field id="ml-email" label="E-mail" icon={Mail}><input id="ml-email" type="email" required autoComplete="email" value={login.email} onChange={(e) => setLogin({ ...login, email: e.target.value })} className={fieldClass} /></Field>
               <Field id="ml-password" label="Senha" icon={Lock}><input id="ml-password" type="password" required autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} className={fieldClass} /></Field>
-              <button type="submit" disabled={submitting} className="btn-navy w-full">{submitting ? "Aguarde…" : "Entrar"}</button>
+              <button type="submit" disabled={submitting} className="w-full rounded-md bg-graphite px-4 py-3 text-sm font-bold text-white transition hover:brightness-125 disabled:cursor-wait disabled:opacity-60">{submitting ? "Aguarde…" : "Entrar"}</button>
             </>
           ) : (
             <>
@@ -81,7 +86,7 @@ export default function MentorSignup({ initialMode = "signup", onSwitch }) {
                 <div className="mt-1 flex items-center gap-3">
                   <Avatar person={{ initials: m.name.trim() ? m.name.trim()[0].toUpperCase() : "?", photo: m.photo }} size="lg" />
                   <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Escolher foto de perfil" className="hidden" onChange={(e) => { pickPhoto(e.target.files[0]); e.target.value = ""; }} />
-                  <button type="button" onClick={() => fileRef.current?.click()} className="btn-secondary btn-sm">Escolher foto</button>
+                  <button type="button" onClick={() => fileRef.current?.click()} className="rounded-md border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:border-blue hover:text-blue">Escolher foto</button>
                   {m.photo && <button type="button" onClick={() => setM((s) => ({ ...s, photo: "" }))} className="text-xs font-semibold text-muted hover:text-red-600">Remover</button>}
                 </div>
               </div>
@@ -105,7 +110,7 @@ export default function MentorSignup({ initialMode = "signup", onSwitch }) {
                 <input type="checkbox" checked={m.terms} onChange={(e) => setM((s) => ({ ...s, terms: e.target.checked }))} className="mt-0.5 h-4 w-4 rounded border-line text-blue" />
                 Li e aceito os termos de uso e a política de privacidade (LGPD).
               </label>
-              <button type="submit" disabled={submitting} className="btn-navy w-full">{submitting ? "Aguarde…" : "Criar conta de mentor"}</button>
+              <button type="submit" disabled={submitting} className="w-full rounded-md bg-graphite px-4 py-3 text-sm font-bold text-white transition hover:brightness-125 disabled:cursor-wait disabled:opacity-60">{submitting ? "Aguarde…" : "Criar conta de mentor"}</button>
             </>
           )}
         </form>

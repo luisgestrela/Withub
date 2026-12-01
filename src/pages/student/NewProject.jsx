@@ -251,7 +251,7 @@ export default function NewProject() {
 
           <Section title="Prévia">
             <div className="overflow-hidden rounded-lg border border-line-soft">
-              {images[0] ? <img src={images[0].dataUrl} alt="" className="h-28 w-full object-cover" /> : <div className="h-20 bg-gradient-to-br from-[#0B5FFF] to-[#101820]" />}
+              {images[0] ? <img src={images[0].dataUrl} alt="" className="h-28 w-full object-cover" /> : <div className="h-20 bg-navy" />}
               <div className="space-y-2 p-3">
                 <CategoryChip id={category} />
                 <p className={`text-sm font-bold ${form.title.trim() ? "text-ink" : "text-muted"}`}>{form.title.trim() || "Título do projeto"}</p>
@@ -266,7 +266,7 @@ export default function NewProject() {
             <p className="text-xs text-muted">
               Imagens, descrição, skills e tecnologias são públicos depois da publicação. Arquivos confidenciais só são acessíveis a empresas parceiras com recrutadores e à instituição. Ao criar o projeto, uma licença provisória é gerada automaticamente.
             </p>
-            <button disabled={busy || user.role !== "student"} onClick={() => submit(false)} className="mt-4 w-full rounded-md bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50">
+            <button disabled={busy || user.role !== "student"} onClick={() => submit(false)} className="mt-4 w-full rounded-md bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50">
               {busy ? "Salvando…" : { public: "Enviar ao mentor para publicação", internal: "Publicar para minha instituição", private: "Salvar projeto privado" }[visibility]}
             </button>
             <button disabled={busy || user.role !== "student"} onClick={() => submit(true)} className="mt-2 w-full rounded-md border border-line px-4 py-2.5 text-sm font-semibold text-ink hover:border-line disabled:opacity-50">

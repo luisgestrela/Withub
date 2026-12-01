@@ -149,7 +149,7 @@ export default function ChatPanel({ className = "h-[calc(100dvh_-_13rem)] min-h-
               <div className="flex items-center gap-2 border-t border-line-soft p-3">
                 <button onClick={() => setStickers((v) => !v)} aria-label="Figurinhas" className={`rounded-md p-2 ${stickers ? "bg-blue-50 text-blue" : "text-muted hover:bg-cloud"}`}><Smile className="h-5 w-5" /></button>
                 <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send("text", text)} maxLength={2000} placeholder="Escreva uma mensagem…" aria-label="Mensagem" className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm" />
-                <button onClick={() => send("text", text)} aria-label="Enviar" className="rounded-md bg-brand-gradient p-2.5 text-white"><Send className="h-4 w-4" /></button>
+                <button onClick={() => send("text", text)} aria-label="Enviar" className="rounded-md bg-navy p-2.5 text-white"><Send className="h-4 w-4" /></button>
               </div>
             </>
           )}
