@@ -26,3 +26,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Ferramentas locais
+.taste-skill/
+shots/

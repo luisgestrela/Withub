@@ -2,9 +2,32 @@
 
 Aplicação React/Vite conectada ao Supabase. Autenticação usa Supabase Auth; dados de perfis, projetos, feed, comentários, mentorias, reuniões, notificações e chat usam PostgreSQL/RPCs com RLS; imagens e arquivos usam Supabase Storage.
 
+## Estrutura
+
+```
+src/
+  app/            App.jsx: rotas e guardas de acesso (estudante / mentor)
+  pages/
+    public/       Landing (/) e Register (/entrar: cadastro e login)
+    student/      painel, meus projetos, explorar STEAM, novo projeto
+    mentor/       painel, projetos, explorar, conexões, indicadores, perfil, chat
+    shared/       feed, publicação e notificações (os dois perfis)
+  components/
+    layout/       AppShell (barra lateral + topo), PortalHeader, Footer, navs
+    ui/           Logo, Avatar, botões de status, chips, campos de formulário
+    feed/ chat/ mentoring/ project/ auth/
+  services/       Supabase, autenticação, API e consultas (sem mudanças de lógica)
+  styles/         index.css: tokens e classes do sistema (.card, .btn-primary…)
+docs/             plano, entregas, migração do Supabase e mídia do TCC
+server/           API Express (Render)
+supabase/         schema.sql
+```
+
+Cores da marca (`tailwind.config.js`): navy `#003C5F`, azul `#0B5FFF`, violeta do logo `#6425F0`. Fontes: Familjen Grotesk (títulos), Inter (texto), IBM Plex Mono (números e rótulos).
+
 ## Configuração local
 
-O projeto já inclui `.env` local com as credenciais fornecidas. Esse arquivo é ignorado pelo Git. O navegador recebe somente `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`; `SUPABASE_SECRET_KEY` nunca é importada pelo frontend.
+Crie um `.env` a partir de `.env.example` com as credenciais do Supabase. Esse arquivo é ignorado pelo Git. O navegador recebe somente `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`; `SUPABASE_SECRET_KEY` nunca é importada pelo frontend.
 
 ```bash
 npm install
@@ -17,7 +40,7 @@ Reinicie o Vite ao alterar o `.env`. A chave secreta só pode ser usada por um b
 
 O esquema aplicado está versionado em [`supabase/schema.sql`](./supabase/schema.sql). Ele cria o esquema inicial e não importa as antigas contas ou projetos de demonstração. O código não apaga registros do Supabase. Os dados de exemplo que antes eram gerados no navegador foram removidos; as categorias STEAM continuam como dados de referência.
 
-Leia [`MIGRACAO_SUPABASE.md`](./MIGRACAO_SUPABASE.md) para a revisão do esquema, detalhes de segurança e limites conhecidos.
+Leia [`docs/MIGRACAO_SUPABASE.md`](./docs/MIGRACAO_SUPABASE.md) para a revisão do esquema, detalhes de segurança e limites conhecidos.
 
 ## Build
 

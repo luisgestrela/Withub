@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------ */
+@layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { @apply bg-white font-sans text-ink antialiased; overflow-x: clip; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.015em; }
+  :focus-visible { outline: 2px solid #0B5FFF; outline-offset: 2px; }
+  ::selection { background: #DCE7FF; }
+}
+
+/* ------------------------------------------------------------------
+   Componentes do sistema (usados pelo portal inteiro)
+   ------------------------------------------------------------------ */
+@layer components {
+  .card { @apply rounded-2xl border border-line-soft bg-white shadow-card; }
+  .card-pad { @apply rounded-2xl border border-line-soft bg-white p-5 shadow-card sm:p-6; }
+
+  .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn:not(:disabled):hover { transform: translateY(-1px); }
+  .btn:not(:disabled):active { transform: translateY(0) scale(0.98); }
+  .btn-primary { @apply btn bg-blue text-white shadow-[0_6px_16px_-6px_rgba(11,95,255,0.6)] hover:bg-blue-700; }
+  .btn-navy { @apply btn bg-navy text-white hover:bg-navy-900; }
+  .btn-secondary { @apply btn border border-line bg-white text-ink hover:border-ink; }
+  .btn-light { @apply btn bg-white text-navy hover:bg-blue-50; }
+  .btn-ghost-light { @apply btn border border-white/30 text-white hover:border-white hover:bg-white/10; }
+  .btn-sm { @apply min-h-[36px] px-3.5 text-xs; }
+
+  .page-head { @apply mb-6 flex flex-wrap items-end justify-between gap-4; }
+  .page-title { @apply font-display text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]; }
+  .page-sub { @apply mt-1 max-w-2xl text-sm text-muted; }
+  .eyebrow { @apply font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted; }
+
+  .link { @apply font-semibold text-blue underline decoration-transparent underline-offset-4 transition-colors hover:decoration-current; }
+}
+
+.font-mono-num { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-feature-settings: "tnum"; }
+
+/* Entrada única do hero e dos painéis */
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.animate-rise { animation: rise .7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+[data-enter] > * { animation: rise .9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+[data-enter] > *:nth-child(2) { animation-delay: .08s; }
+[data-enter] > *:nth-child(3) { animation-delay: .16s; }
+[data-enter] > *:nth-child(4) { animation-delay: .24s; }
+[data-enter] > *:nth-child(5) { animation-delay: .36s; }
+
+/* Micro-interações: cartão com link sobe 2px, foto amplia dentro da moldura */
+.lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.lift:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -14px rgba(0,60,95,.28); }
+.zoom { overflow: hidden; }
+.zoom img { transition: transform .6s cubic-bezier(0.16, 1, 0.3, 1); }
+.zoom:hover img, .lift:hover .zoom img { transform: scale(1.03); }
+
+/* Pulsos correndo nas linhas do diagrama da landing */
+.pulse-track { position: relative; }
+.pulse-dot { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin-top: -4px; border-radius: 9999px; background: #0B5FFF; box-shadow: 0 0 0 4px rgba(11,95,255,.15); animation: pulse-run 3.2s linear infinite; }
+.pulse-dot.is-late { animation-delay: 1.6s; }
+@keyframes pulse-run { 0% { left: 0; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { left: calc(100% - 8px); opacity: 0; } }
+
+/* Momento: letras se montando na frase (entra uma vez, quando a seção aparece) */
+.assemble .ch { display: inline-block; opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); transition: opacity .6s ease, transform .9s cubic-bezier(0.16, 1, 0.3, 1); transition-delay: var(--d); }
+.assemble.is-in .ch { opacity: 1; transform: none; }
+
+/* Sidebar do portal: some o cartão de perfil em telas baixas */
+@media (max-height: 700px) { .shell-profile { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .pulse-dot { display: none; }
+  .assemble .ch { opacity: 1; transform: none; }
+}

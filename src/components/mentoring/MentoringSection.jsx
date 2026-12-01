@@ -18,7 +18,7 @@ export default function MentoringSection({ post, act, mentoring: loadedMentoring
       {owner && <OwnerPanel post={post} mentoring={mentoring} act={act} />}
       {mentoring.canHistory && <Meetings post={post} mentoring={mentoring} meetings={meetings} act={act} />}
       {mentoring.canHistory && (
-        <section className="rounded-xl border border-line-soft bg-white p-5 shadow-card" aria-labelledby="hist-title">
+        <section className="card-pad" aria-labelledby="hist-title">
           <h2 id="hist-title" className="mb-3 text-sm font-bold text-ink">Histórico de acompanhamento</h2>
           <HistoryList entries={history} />
         </section>

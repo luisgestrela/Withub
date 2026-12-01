@@ -1,4 +1,4 @@
-import Avatar from "../Avatar";
+import Avatar from "../ui/Avatar";
 import { STAGE_LABEL } from "../../services/api";
 import { fmtDateTime } from "./stages";
 
