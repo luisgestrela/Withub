@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft, BookOpen, Building2, ClipboardCheck, FolderGit2, GraduationCap, Lock, Mail,
-  MessageCircle, MessagesSquare, Presentation, ShieldCheck, User,
+  GraduationCap, FolderGit2, MessageCircle, Building2, Mail, Lock, User, BookOpen,
+  ClipboardCheck, ShieldCheck, MessagesSquare, ArrowRight, ArrowLeft, Briefcase,
 } from "lucide-react";
 import Logo from "../../components/ui/Logo";
 import Notice from "../../components/ui/Notice";
@@ -10,47 +10,52 @@ import MentorSignup from "../../components/auth/MentorSignup";
 import { Field as Input, fieldClass as field } from "../../components/ui/FormField";
 import { INSTITUTIONS, homeFor, registerStudent, signIn } from "../../services/api";
 
-const PANEL = {
-  student: {
-    photo: "/projects/rover-ita2.jpg",
-    title: "Seu espaço para mostrar o que você constrói",
-    perks: [
-      [FolderGit2, "Publique projetos com fotos, skills e tecnologias"],
-      [MessageCircle, "Receba curtidas, comentários e reposts"],
-      [Building2, "Arquivos técnicos visíveis só para mentores e sua instituição"],
-    ],
-  },
-  mentor: {
-    photo: "/projects/protese-mao2.jpg",
-    title: "Acompanhe e valide o que seus estudantes constroem",
-    perks: [
-      [ClipboardCheck, "Aprove, peça ajustes e publique projetos"],
-      [ShieldCheck, "Acesse os materiais técnicos dos projetos que orienta"],
-      [MessagesSquare, "Converse com outros mentores no chat"],
-    ],
-  },
-};
+const studentPerks = [
+  { icon: FolderGit2, title: "Publique seus projetos", text: "Monte seu portfólio com imagens, skills e tecnologias." },
+  { icon: MessageCircle, title: "Interaja com a comunidade", text: "Curtidas, comentários e reposts nos seus trabalhos." },
+  { icon: Building2, title: "Seja visto por empresas", text: "Anexe detalhes técnicos confidenciais, acessíveis só a empresas parceiras e à instituição." },
+];
+const mentorPerks = [
+  { icon: ClipboardCheck, title: "Valide e publique projetos", text: "Aprove, peça ajustes, comente e publique os projetos dos estudantes." },
+  { icon: ShieldCheck, title: "Acesse materiais técnicos", text: "Publique projetos no feed quando estiverem prontos e acesse materiais dos projetos que acompanha." },
+  { icon: MessagesSquare, title: "Converse com outros mentores", text: "Chat exclusivo para a comunidade de mentores." },
+];
+
+function Perks({ items }) {
+  return (
+    <ul className="reg-perks">
+      {items.map(({ icon: Icon, title, text }) => (
+        <li key={title} className="flex gap-3.5 xl:gap-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/20 xl:h-11 xl:w-11"><Icon className="h-5 w-5" /></span>
+          <span><span className="block font-bold">{title}</span><span className="text-sm text-white/85">{text}</span></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const switchBtn = "inline-flex items-center gap-2 rounded-md border border-white/40 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20";
 
 export default function Register() {
   const navigate = useNavigate();
   const from = useLocation().state?.from;
-  const [params, setParams] = useSearchParams();
-  const portal = params.get("perfil") === "mentor" ? "mentor" : "student";
-  const [mode, setMode] = useState(params.get("modo") === "entrar" ? "signin" : "signup");
+  const [params] = useSearchParams();
+  const startMode = params.get("modo") === "entrar" ? "signin" : "signup";
+  const [portal, setPortal] = useState(params.get("perfil") === "mentor" ? "mentor" : "student");
+  const [mode, setMode] = useState(startMode);
   const [f, setF] = useState({ name: "", email: "", institution: "", course: "", password: "", terms: false });
   const [notice, setNotice] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
-  const panel = PANEL[portal];
 
-  useEffect(() => { document.title = portal === "mentor" ? "WitHub · Portal do mentor" : "WitHub · Criar conta ou entrar"; }, [portal]);
-
-  const switchPortal = (p) => {
-    const next = new URLSearchParams(params);
-    if (p === "mentor") next.set("perfil", "mentor"); else next.delete("perfil");
-    setParams(next, { replace: true });
-    setNotice(null);
-  };
+  const studentHead = useRef(null);
+  const mentorHead = useRef(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return undefined; }
+    const raf = requestAnimationFrame(() => (portal === "student" ? studentHead : mentorHead).current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(raf);
+  }, [portal]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -68,7 +73,7 @@ export default function Register() {
       } else {
         role = await signIn(f);
       }
-      navigate(from?.startsWith("/publicacao/") ? from : homeFor(role), { replace: true });
+      navigate(from && from !== "/" ? from : homeFor(role), { replace: true });
     } catch (err) {
       setNotice({ type: "err", text: err.message });
     } finally {
@@ -77,61 +82,61 @@ export default function Register() {
   };
 
   const tab = (md, label) => (
-    <button type="button" role="tab" aria-selected={mode === md} onClick={() => { setMode(md); setNotice(null); }}
-      className={`min-h-[40px] w-full rounded-full text-sm font-semibold transition ${mode === md ? "bg-white text-ink shadow-card" : "text-muted hover:text-ink"}`}>{label}</button>
+    <button type="button" onClick={() => { setMode(md); setNotice(null); }} className={`w-full rounded-md py-2.5 text-sm font-semibold transition ${mode === md ? "bg-white text-ink shadow-sm ring-1 ring-line-soft" : "text-muted hover:text-ink"}`}>{label}</button>
   );
 
+  
+  const layer = (id, side) => ({ className: "reg-layer", "data-side": side, "data-active": portal === id, inert: portal !== id, "aria-hidden": portal !== id });
+
   return (
-    <div className="grid min-h-[100svh] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <aside className="relative hidden overflow-hidden bg-navy text-white lg:block">
-        <img key={panel.photo} src={panel.photo} alt="" className="animate-rise absolute inset-0 h-full w-full object-cover opacity-40" />
-        <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,46,73,0.55)_0%,rgba(0,60,95,0.92)_70%)]" />
-        <div className="relative flex h-full flex-col p-10 xl:p-14">
-          <Link to="/" aria-label="Voltar para a página inicial"><Logo light size="lg" /></Link>
-          <div key={portal} className="mt-auto" data-enter>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em]">
-              {portal === "mentor" ? <Presentation className="h-3.5 w-3.5" /> : <GraduationCap className="h-3.5 w-3.5" />}
-              {portal === "mentor" ? "Portal do mentor" : "Portal do estudante"}
-            </span>
-            <p className="mt-5 max-w-[18ch] font-display text-4xl font-medium leading-[1.05] tracking-[-0.03em] xl:text-5xl">{panel.title}</p>
-            <ul className="mt-8 space-y-3.5">
-              {panel.perks.map(([Icon, text]) => (
-                <li key={text} className="flex items-center gap-3 text-[15px] text-white/90">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Icon className="h-[18px] w-[18px]" /></span>{text}
-                </li>
-              ))}
-            </ul>
+    <div className="reg-stage" data-portal={portal}>
+      <aside className="reg-aside text-white">
+        <div className="reg-bg reg-bg-student" />
+        <div className="reg-bg reg-bg-mentor" />
+        <div className="pointer-events-none absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_1px_1px,white_1px,transparent_0)] [background-size:22px_22px]" />
+        <div className="reg-aside-inner relative">
+        <div className="flex items-center gap-2.5 text-xl font-bold"><img src="/favicon.png" alt="" className="h-8 w-8 brightness-0 invert" /> WitHub</div>
+
+        <div className="reg-stack">
+          <div {...layer("student", "a")}>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-4 py-1.5 text-xs font-bold uppercase tracking-widest"><GraduationCap className="h-4 w-4" /> Portal do Estudante</span>
+            <h1 className="reg-title mt-5 font-extrabold tracking-tight">Seu espaço para mostrar o que você constrói.</h1>
+            <Perks items={studentPerks} />
+            <div className="reg-cta">
+              <p className="mb-3 text-sm text-white/85">É mentor ou docente?</p>
+              <button type="button" onClick={() => setPortal("mentor")} className={switchBtn}>Acessar o portal do mentor <ArrowRight className="h-4 w-4" /></button>
+            </div>
           </div>
+          <div {...layer("mentor", "b")}>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-4 py-1.5 text-xs font-bold uppercase tracking-widest"><Briefcase className="h-4 w-4" /> Portal do Mentor</span>
+            <h1 className="reg-title mt-5 font-extrabold tracking-tight">Acompanhe e valide o que seus estudantes constroem.</h1>
+            <Perks items={mentorPerks} />
+            <div className="reg-cta">
+              <p className="mb-3 text-sm text-white/85">É estudante?</p>
+              <button type="button" onClick={() => setPortal("student")} className={switchBtn}><ArrowLeft className="h-4 w-4" /> Voltar ao cadastro de estudante</button>
+            </div>
+          </div>
+        </div>
+
+        <p className="text-xs text-white/70">© 2026 WitHub</p>
         </div>
       </aside>
 
-      <main id="conteudo" className="relative flex flex-col bg-white px-4 py-8 sm:px-10 lg:px-14">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-muted hover:text-ink"><ArrowLeft className="h-4 w-4" /> Página inicial</Link>
-          <Link to="/" className="lg:hidden" aria-label="WitHub"><Logo /></Link>
-        </div>
+      <main className="reg-main px-4 py-8 sm:px-10 sm:py-10 lg:px-8 lg:pt-16 xl:px-12 xl:pt-[7.5rem]">
+        <div className="reg-bg reg-bg-light-student" />
+        <div className="reg-bg reg-bg-light-mentor" />
+        <div className="reg-stack animate-rise mx-auto w-full max-w-md">
+          <div {...layer("student", "a")}>
+            <div className="mb-6 flex items-center justify-between lg:hidden">
+              <Logo />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-navy px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white"><GraduationCap className="h-3.5 w-3.5" /> Portal do Estudante</span>
+            </div>
+            <h2 ref={studentHead} tabIndex={-1} className="text-3xl font-extrabold tracking-tight text-ink focus:outline-none">{mode === "signup" ? "Crie seu cadastro" : "Entrar no portal"}</h2>
+            <p className="mt-1 text-sm text-muted">{mode === "signup" ? "Leva menos de um minuto. Depois é só publicar." : "Acesse com o e-mail que você cadastrou."}</p>
 
-        <div className="animate-rise mx-auto my-auto w-full max-w-md py-8">
-          <div role="tablist" aria-label="Tipo de conta" className="mb-8 grid grid-cols-2 gap-1 rounded-full border border-line-soft bg-cloud p-1">
-            <button type="button" role="tab" aria-selected={portal === "student"} onClick={() => switchPortal("student")}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full text-sm font-semibold transition ${portal === "student" ? "bg-navy text-white" : "text-muted hover:text-ink"}`}>
-              <GraduationCap className="h-4 w-4" /> Estudante
-            </button>
-            <button type="button" role="tab" aria-selected={portal === "mentor"} onClick={() => switchPortal("mentor")}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full text-sm font-semibold transition ${portal === "mentor" ? "bg-navy text-white" : "text-muted hover:text-ink"}`}>
-              <Presentation className="h-4 w-4" /> Mentor
-            </button>
-          </div>
-
-          {portal === "mentor" ? (
-            <MentorSignup initialMode={mode} onSwitch={() => switchPortal("student")} />
-          ) : (
-            <>
-              <h1 className="text-[32px] font-medium leading-tight tracking-[-0.03em] text-ink">{mode === "signup" ? "Crie sua conta de estudante" : "Entre no portal"}</h1>
-              <p className="mt-1.5 text-sm text-muted">{mode === "signup" ? "Nome, e-mail e instituição. Depois é só publicar." : "Use o e-mail que você cadastrou."}</p>
-
-              <div role="tablist" aria-label="Criar conta ou entrar" className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-cloud p-1">{tab("signup", "Criar conta")}{tab("signin", "Entrar")}</div>
-              <div className="mt-6"><Notice notice={notice} /></div>
+            <div className="mt-6 rounded-xl border border-line-soft bg-white p-5 shadow-xl shadow-slate-200/50 sm:p-6">
+              <div className="mb-5 flex gap-1 rounded-lg border border-line-soft bg-slate-50 p-1">{tab("signup", "Criar conta")}{tab("signin", "Entrar")}</div>
+              <Notice notice={notice} />
               <form className="space-y-4" onSubmit={submit} noValidate>
                 {mode === "signup" && (
                   <Input id="name" label="Nome completo" icon={User}><input id="name" required autoComplete="name" value={f.name} onChange={set("name")} placeholder="Como você se chama?" className={field} /></Input>
@@ -150,17 +155,25 @@ export default function Register() {
                 )}
                 <Input id="password" label="Senha" icon={Lock}><input id="password" type="password" required autoComplete={mode === "signup" ? "new-password" : "current-password"} value={f.password} onChange={set("password")} placeholder={mode === "signup" ? "Mínimo de 8 caracteres" : "Sua senha"} className={field} /></Input>
                 {mode === "signup" && (
-                  <label className="flex items-start gap-2.5 text-xs leading-relaxed text-muted">
+                  <label className="flex items-start gap-2 text-xs text-muted">
                     <input type="checkbox" checked={f.terms} onChange={(e) => setF((s) => ({ ...s, terms: e.target.checked }))} className="mt-0.5 h-4 w-4 rounded border-line text-blue" />
                     Li e aceito os termos de uso e a política de privacidade (LGPD).
                   </label>
                 )}
-                <button type="submit" disabled={submitting} className="btn-primary w-full">
+                <button type="submit" disabled={submitting} className="w-full rounded-md bg-navy px-4 py-3 text-sm font-bold text-white transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60">
                   {submitting ? "Aguarde…" : mode === "signup" ? "Criar conta e entrar no portal" : "Entrar"}
                 </button>
               </form>
-            </>
-          )}
+            </div>
+            <p className="mt-5 text-center text-sm text-muted lg:hidden">
+              É mentor ou docente?{" "}
+              <button type="button" onClick={() => setPortal("mentor")} className="font-semibold text-blue hover:underline">Acessar o portal do mentor</button>
+            </p>
+          </div>
+
+          <div {...layer("mentor", "b")}>
+            <MentorSignup headRef={mentorHead} initialMode={startMode} onSwitch={() => setPortal("student")} />
+          </div>
         </div>
       </main>
     </div>

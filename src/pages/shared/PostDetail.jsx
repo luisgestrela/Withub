@@ -77,7 +77,7 @@ export default function PostDetail() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-6">
           <section className="overflow-hidden card">
-            {post.images[0] ? <img src={post.images[0]} alt={`Capa de ${post.title}`} className="h-56 w-full object-cover" /> : <div className={`h-40 bg-gradient-to-br ${post.cover}`} />}
+            {post.images[0] ? <img src={post.images[0]} alt={`Capa de ${post.title}`} className="h-56 w-full object-cover" /> : <div className={`h-40 bg-navy`} />}
             <div className="space-y-4 p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <CategoryChip id={post.category} size="md" />

@@ -12,8 +12,7 @@ export default function WelcomeBanner() {
   const stats = [[s.projects, "projetos"], [s.likes, "curtidas"], [s.comments, "comentários"]];
   return (
     <section className="animate-rise relative mb-8 overflow-hidden rounded-3xl bg-navy p-6 text-white sm:p-8">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue/40 blur-3xl" />
-      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-logo-gradient" />
+      <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-blue" />
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">Portal do estudante</p>

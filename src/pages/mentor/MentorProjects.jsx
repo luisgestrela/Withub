@@ -59,7 +59,7 @@ export default function MentorProjects() {
           {rows.map((r) => {
             const body = (
               <>
-                {r.image ? <img src={r.image} alt={`Capa de ${r.title}`} className="h-32 w-full object-cover" /> : <div className={`h-32 bg-gradient-to-br ${r.cover}`} />}
+                {r.image ? <img src={r.image} alt={`Capa de ${r.title}`} className="h-32 w-full object-cover" /> : <div className={`h-32 bg-navy`} />}
                 <div className="space-y-2 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STAGE_STYLE[r.key]}`}>{r.label}</span>

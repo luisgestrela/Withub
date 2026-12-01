@@ -8,7 +8,7 @@ export default function ProjectCard({ project }) {
       to={`/projeto/${project.id}`}
       className="lift group flex flex-col overflow-hidden card hover:border-line"
     >
-      <div className={`zoom relative h-40 bg-gradient-to-br ${project.cover || "from-navy to-blue"}`}>
+      <div className={`zoom relative h-40 bg-navy`}>
         {project.mediaImg?.[0] && <img src={project.mediaImg[0]} alt={`Capa de ${project.title}`} className="absolute inset-0 h-full w-full object-cover" />}
         <div className="absolute right-3 top-3">
           <CategoryChip id={project.category} />

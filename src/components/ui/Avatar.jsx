@@ -10,7 +10,7 @@ export default function Avatar({ person, size = "md", className = "" }) {
   const dim = SIZES[size] || SIZES.md;
   if (person.photo) return <img src={person.photo} alt="" className={`${dim} shrink-0 rounded-full object-cover ${className}`} />;
   return (
-    <span aria-hidden="true" className={`flex ${dim} shrink-0 items-center justify-center rounded-full bg-brand-gradient font-bold text-white ${className}`}>
+    <span aria-hidden="true" className={`flex ${dim} shrink-0 items-center justify-center rounded-full bg-navy font-bold text-white ${className}`}>
       {person.initials}
     </span>
   );

@@ -95,7 +95,7 @@ export default function FeedList() {
               <Link to={`/publicacao/${p.id}`} className="zoom mt-3 block">
                 {p.images[0]
                   ? <img src={p.images[0]} alt={`Capa de ${p.title}`} loading="lazy" className="aspect-[2/1] w-full object-cover" />
-                  : <div className={`h-40 bg-gradient-to-br ${p.cover || "from-navy to-blue"}`} />}
+                  : <div className={`h-40 bg-navy`} />}
               </Link>
               <div className="space-y-3 p-4">
                 <Link to={`/publicacao/${p.id}`} className="block font-display text-lg font-semibold text-ink hover:text-blue">{p.title}</Link>

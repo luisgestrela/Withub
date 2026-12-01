@@ -48,7 +48,7 @@ export default function MentorExplore() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((p) => (
             <article key={p.id} className="flex flex-col overflow-hidden card">
-              {p.images[0] ? <img src={p.images[0]} alt={`Capa de ${p.title}`} className="h-32 w-full object-cover" /> : <div className={`h-32 bg-gradient-to-br ${p.cover}`} />}
+              {p.images[0] ? <img src={p.images[0]} alt={`Capa de ${p.title}`} className="h-32 w-full object-cover" /> : <div className={`h-32 bg-navy`} />}
               <div className="flex flex-1 flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-center gap-2"><CategoryChip id={p.category} /><span className="rounded-full bg-draft-bg px-2 py-0.5 text-[11px] font-medium text-draft">Não publicado</span></div>
                 <Link to={`/mentor/projetos/${p.id}`} className="text-[15px] font-semibold leading-snug text-ink hover:text-blue">{p.title}</Link>
