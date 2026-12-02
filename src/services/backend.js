@@ -11,23 +11,31 @@ const newRequestId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() 
 // Devolve null quando o backend não está configurado ou não respondeu (ex.: serviço
 // "acordando" no plano gratuito do Render), para o chamador cair no Supabase direto.
 // Quando o backend respondeu, devolve { ok, status, data } (data = JSON ou texto).
-export async function backendRequest(path, { method = "GET", body, timeoutMs = 8000, raw = false } = {}) {
+// Opções extras: rawBody + contentType (envio de arquivo), headers, auth=false (rotas
+// públicas, sem sessão) e allErrors=true (devolve também 429/5xx, com a mensagem da API).
+export async function backendRequest(path, { method = "GET", body, rawBody, contentType, headers = {}, auth = true, allErrors = false, timeoutMs = 8000, raw = false } = {}) {
   if (!base) return null;
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return null;
+    let authHeader = {};
+    if (auth) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return null;
+      authHeader = { Authorization: `Bearer ${session.access_token}` };
+    }
     const res = await fetch(base + path, {
       method,
       headers: {
-        Authorization: `Bearer ${session.access_token}`,
+        ...authHeader,
         "X-Request-Id": newRequestId(),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(rawBody !== undefined && contentType ? { "Content-Type": contentType } : {}),
+        ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? JSON.stringify(body) : rawBody,
       signal: AbortSignal.timeout(timeoutMs),
     });
     // 5xx e 429: trata como indisponível para o chamador usar o fallback.
-    if (res.status >= 500 || res.status === 429) return null;
+    if (!allErrors && (res.status >= 500 || res.status === 429)) return null;
     if (raw && res.ok) return { ok: true, status: res.status, data: await res.blob() };
     const type = res.headers.get("content-type") || "";
     const data = res.status === 204 ? null : type.includes("application/json") ? await res.json() : await res.text();

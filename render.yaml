@@ -53,6 +53,19 @@ services:
         sync: false
       - key: MEDIA_CLEANUP_DRY_RUN
         value: "true"
+      # Fase 3A (PDF com @react-pdf/renderer dentro da API: sem serviço withub-renderer)
+      - key: CREDENTIAL_SIGNING_KEY # Ed25519, gerada por server/scripts/generate-credential-key.js
+        sync: false
+      - key: AI_PROVIDER
+        value: anthropic
+      - key: AI_MODEL
+        value: claude-opus-5-5
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_DAILY_LIMIT
+        value: "5"
+      - key: GITHUB_TOKEN # opcional, do servidor
+        sync: false
 
   # ── Frontend (React/Vite estático, servido pela CDN do Render) ───────
   - type: web

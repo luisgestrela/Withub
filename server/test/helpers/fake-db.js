@@ -42,31 +42,32 @@ export function createFakeDb(tables = {}, { rpc = {}, unique = {}, users = {}, f
       limit(n) { max = n; return api; },
       maybeSingle() { single = true; return api; },
       single() { single = true; return api; },
+      // Como o cliente real: `then` devolve uma Promise (permite `.then(unwrap)` encadeado).
       then(resolve, reject) {
-        try {
+        const run = () => {
           calls.push(mode === "select" ? table : `${mode}:${table}`);
           const rows = tables[table];
           if (mode === "insert") {
             for (const row of payload) {
-              if (violatesUnique(table, row)) return resolve({ data: null, error: { code: "23505", message: "duplicate key" } });
+              if (violatesUnique(table, row)) return { data: null, error: { code: "23505", message: "duplicate key" } };
               rows.push({ id: row.id || `${table}-${rows.length + 1}`, created_at: new Date().toISOString(), ...row });
             }
-            return resolve({ data: null, error: null });
+            return { data: null, error: null };
           }
           if (mode === "upsert") {
             for (const row of payload) {
               const existing = rows.find((r) => upsertOn.every((c) => r[c] === row[c]));
               if (existing) Object.assign(existing, row); else rows.push({ ...row });
             }
-            return resolve({ data: null, error: null });
+            return { data: null, error: null };
           }
           if (mode === "update") {
             for (const r of rows.filter(match)) Object.assign(r, payload);
-            return resolve({ data: null, error: null });
+            return { data: null, error: null };
           }
           if (mode === "delete") {
             tables[table] = rows.filter((r) => !match(r));
-            return resolve({ data: null, error: null });
+            return { data: null, error: null };
           }
           const out = rows.filter(match).sort((a, b) => {
             for (const [col, asc] of sorts) {
@@ -75,10 +76,9 @@ export function createFakeDb(tables = {}, { rpc = {}, unique = {}, users = {}, f
             }
             return 0;
           }).slice(0, max);
-          resolve({ data: single ? out[0] ?? null : out, error: null });
-        } catch (err) {
-          reject(err);
-        }
+          return { data: single ? out[0] ?? null : out, error: null };
+        };
+        return new Promise((ok) => ok(run())).then(resolve, reject);
       },
     };
     return api;
