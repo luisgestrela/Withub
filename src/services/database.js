@@ -24,56 +24,105 @@ function mapProject(row, extras = {}) {
   };
 }
 
-// Dados brutos do feed público: vêm do backend (com cache) ou, se ele não estiver
-// disponível, direto do Supabase como antes.
+// Feed público paginado (keyset por published_at desc, id desc).
+// Vem do backend (/api/v1/feed, com cache) ou, se ele não estiver disponível,
+// direto do Supabase com a mesma paginação e o mesmo cursor.
 // Depois de uma ação do próprio usuário (curtir, comentar, publicar...), o próximo
 // carregamento do feed pede dados frescos ao backend em vez do cache de 30 s.
 let lastMutationAt = 0;
 const markFeedDirty = () => { lastMutationAt = Date.now(); };
 
-async function fetchFeedData() {
-  const fromApi = await backendGet(Date.now() - lastMutationAt < 60_000 ? "/api/feed?fresh=1" : "/api/feed");
-  if (fromApi?.rows) return fromApi;
-  const rows = unwrap(await supabase.from("project_feed").select("*").eq("visibility", "public").order("published_at", { ascending: false }));
-  const ids = rows.map((row) => row.id);
-  if (!ids.length) return { rows, teams: [], images: {}, likes: [], reposts: [] };
-  const [teams, imageRows, likes, reposts] = await Promise.all([
-    supabase.from("project_team").select("project_id,mentor_id,mentor_name,status,role").in("project_id", ids),
-    supabase.from("project_images").select("project_id,storage_path,sort_order").in("project_id", ids).order("sort_order"),
-    supabase.from("project_likes").select("project_id,user_id").in("project_id", ids),
-    supabase.from("project_reposts").select("project_id,user_id,created_at").in("project_id", ids),
-  ]);
-  for (const result of [teams, imageRows, likes, reposts]) if (result.error) throw new Error(result.error.message);
-  const images = {};
-  await Promise.all((imageRows.data || []).map(async (item) => {
-    (images[item.project_id] ||= [])[item.sort_order] = await signedImage(item.storage_path);
-  }));
-  return { rows, teams: teams.data || [], images, likes: likes.data || [], reposts: reposts.data || [] };
+export const FEED_PAGE_SIZE = 20;
+const FEED_MAX_LIMIT = 100;
+
+const toBase64Url = (text) => btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64Url = (text) => atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+const encodeFeedCursor = (row) => toBase64Url(JSON.stringify([row.published_at, row.id]));
+function decodeFeedCursor(cursor) {
+  try {
+    const [publishedAt, id] = JSON.parse(fromBase64Url(cursor));
+    if (typeof publishedAt !== "string" || Number.isNaN(Date.parse(publishedAt)) || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null;
+    return { publishedAt, id };
+  } catch {
+    return null;
+  }
 }
 
-export async function loadCommunityFeed() {
-  const [{ rows, teams, images, likes, reposts }, { data: userResult }] = await Promise.all([fetchFeedData(), supabase.auth.getUser()]);
-  if (!rows.length) return [];
+// Fallback: mesma consulta do backend, feita pelo navegador com a RLS do usuário.
+async function loadFeedPageDirect({ cursor, category, limit }) {
+  let query = supabase.from("project_feed").select("*").eq("visibility", "public");
+  if (category) query = query.eq("category", category);
+  const at = cursor && decodeFeedCursor(cursor);
+  if (at) query = query.or(`published_at.lt."${at.publishedAt}",and(published_at.eq."${at.publishedAt}",id.lt."${at.id}")`);
+  const rows = unwrap(await query.order("published_at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1));
+  const page = rows.slice(0, limit);
+  const nextCursor = rows.length > limit ? encodeFeedCursor(page[page.length - 1]) : null;
+  const ids = page.map((row) => row.id);
+  if (!ids.length) return { items: [], nextCursor: null };
+
+  const { data: userResult } = await supabase.auth.getUser();
   const userId = userResult?.user?.id;
-  const imagesByProject = new Map(Object.entries(images));
-  const teamsData = teams, likesData = likes, repostsData = reposts;
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const entries = rows.map((row) => {
-    const projectTeams = teamsData.filter((item) => item.project_id === row.id);
-    const project = mapProject(row, {
-      images: imagesByProject.get(row.id) || [],
-      liked: likesData.some((item) => item.project_id === row.id && item.user_id === userId),
-      reposted: repostsData.some((item) => item.project_id === row.id && item.user_id === userId),
-      mentors: projectTeams.map((item) => ({ id: item.mentor_id, name: item.mentor_name, status: item.status, role: item.role })),
-    });
-    return { key: `p-${row.id}`, type: "post", at: project.createdAt, post: project };
+  const [teams, imageRows, reposts, myLikes] = await Promise.all([
+    supabase.from("project_team").select("project_id,mentor_id,mentor_name,status,role").in("project_id", ids),
+    supabase.from("project_images").select("project_id,storage_path,sort_order").in("project_id", ids).order("sort_order"),
+    supabase.from("project_reposts").select("project_id,user_id,created_at").in("project_id", ids).order("created_at", { ascending: false }).limit(ids.length * 12),
+    userId ? supabase.from("project_likes").select("project_id").eq("user_id", userId).in("project_id", ids) : Promise.resolve({ data: [] }),
+  ]);
+  for (const result of [teams, imageRows, reposts, myLikes]) if (result.error) throw new Error(result.error.message);
+  const paths = imageRows.data || [];
+  const signed = paths.length
+    ? unwrap(await supabase.storage.from("withub-project-media").createSignedUrls(paths.map((p) => p.storage_path), 3600))
+    : [];
+  const urlByPath = new Map(signed.map((item) => [item.path, item.signedUrl]));
+  const reposterIds = [...new Set((reposts.data || []).map((r) => r.user_id))];
+  const { data: people } = reposterIds.length ? await supabase.from("profiles").select("id,full_name").in("id", reposterIds) : { data: [] };
+  const names = new Map((people || []).map((p) => [p.id, p.full_name]));
+  const liked = new Set((myLikes.data || []).map((r) => r.project_id));
+
+  const items = page.map((row) => {
+    const imageUrls = [];
+    for (const item of paths) if (item.project_id === row.id) imageUrls[item.sort_order] = urlByPath.get(item.storage_path) || null;
+    const projectReposts = (reposts.data || []).filter((r) => r.project_id === row.id);
+    return {
+      ...row,
+      image_urls: imageUrls.filter((url) => url !== undefined),
+      team: (teams.data || []).filter((t) => t.project_id === row.id),
+      reposted_by: projectReposts.slice(0, 3).map((r) => ({ user_id: r.user_id, name: names.get(r.user_id) || "Alguém", at: r.created_at })),
+      liked_by_me: liked.has(row.id),
+      reposted_by_me: projectReposts.some((r) => r.user_id === userId),
+    };
   });
-  // Reposts são listados separadamente para manter o formato do feed atual.
-  repostsData.filter((item) => byId.has(item.project_id) && item.user_id !== userId).forEach((item) => {
-    const row = byId.get(item.project_id);
-    entries.push({ key: `r-${item.project_id}-${item.user_id}`, type: "repost", at: Date.parse(item.created_at), post: mapProject(row, { images: imagesByProject.get(row.id) || [] }) });
+  return { items, nextCursor };
+}
+
+// Converte um item da página no formato que as telas já usam.
+function toFeedEntry(item, userId) {
+  const post = mapProject(item, {
+    images: item.image_urls || [],
+    liked: item.liked_by_me,
+    reposted: item.reposted_by_me,
+    mentors: (item.team || []).map((t) => ({ id: t.mentor_id, name: t.mentor_name, status: t.status, role: t.role })),
   });
-  return entries.sort((a, b) => b.at - a.at);
+  const repostedBy = (item.reposted_by || []).filter((r) => r.user_id !== userId).map((r) => r.name);
+  return { key: `p-${item.id}`, type: "post", at: Date.parse(item.published_at) || post.createdAt, post, repostedBy };
+}
+
+// Uma página do feed: { entries, nextCursor }. Sem backend, usa o Supabase direto.
+export async function loadFeedPage({ cursor = null, category = null, limit = FEED_PAGE_SIZE } = {}) {
+  const size = Math.min(Math.max(1, limit), FEED_MAX_LIMIT);
+  const params = new URLSearchParams({ limit: String(size) });
+  if (cursor) params.set("cursor", cursor);
+  if (category) params.set("category", category);
+  if (!cursor && Date.now() - lastMutationAt < 60_000) params.set("fresh", "1");
+  const fromApi = await backendGet(`/api/v1/feed?${params}`);
+  const page = Array.isArray(fromApi?.items) ? fromApi : await loadFeedPageDirect({ cursor, category, limit: size });
+  const { data: userResult } = await supabase.auth.getUser();
+  return { entries: page.items.map((item) => toFeedEntry(item, userResult?.user?.id)), nextCursor: page.nextCursor };
+}
+
+// Compatibilidade (Explorar STEAM): uma página grande, nunca a lista inteira.
+export async function loadCommunityFeed() {
+  return (await loadFeedPage({ limit: FEED_MAX_LIMIT })).entries;
 }
 
 export async function loadMentorDirectory(search = "") {

@@ -1,7 +1,12 @@
 # Blueprint do Render: cria o backend (web service) e o frontend (static site).
 # Em Render → New → Blueprint, aponte para este repositório.
+#
+# Worker da fila (withub-worker): o plano free do Render não tem background worker
+# gratuito, então o worker roda dentro do withub-api com RUN_WORKER=true.
+# Em um plano pago, troque para o serviço comentado no fim deste arquivo e use
+# RUN_WORKER=false no withub-api.
 services:
-  # ── Backend (API Express) ────────────────────────────────────────────
+  # ── Backend (API Gateway Express) ────────────────────────────────────
   - type: web
     name: withub-api
     runtime: node
@@ -10,11 +15,13 @@ services:
     region: oregon
     buildCommand: npm ci --omit=dev
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /health/live # leve; GET /health checa banco e fila
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: 22
+      - key: NODE_ENV
+        value: production
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
@@ -25,6 +32,12 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS # URL do frontend, ex.: https://withub-web.onrender.com
         sync: false
+      - key: REDIS_URL # Upstash (rediss://...); vazio = cache em memória
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: RUN_WORKER
+        value: "true"
 
   # ── Frontend (React/Vite estático, servido pela CDN do Render) ───────
   - type: web
@@ -42,6 +55,8 @@ services:
         sync: false
       - key: VITE_API_URL # URL do backend, ex.: https://withub-api.onrender.com
         sync: false
+      - key: VITE_SENTRY_DSN
+        sync: false
     routes:
       - type: rewrite # SPA: react-router cuida das rotas
         source: /*
@@ -53,3 +68,24 @@ services:
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
+
+  # ── Worker separado (só em plano pago) ───────────────────────────────
+  # - type: worker
+  #   name: withub-worker
+  #   runtime: node
+  #   rootDir: server
+  #   plan: starter
+  #   region: oregon
+  #   buildCommand: npm ci --omit=dev
+  #   startCommand: npm run worker
+  #   envVars:
+  #     - key: NODE_VERSION
+  #       value: 22
+  #     - key: SUPABASE_URL
+  #       sync: false
+  #     - key: SUPABASE_PUBLISHABLE_KEY
+  #       sync: false
+  #     - key: SUPABASE_SECRET_KEY
+  #       sync: false
+  #     - key: SENTRY_DSN
+  #       sync: false

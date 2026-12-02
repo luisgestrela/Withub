@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, MessageSquare, Repeat2, X } from "lucide-react";
 import CategoryChip from "../ui/CategoryChip";
@@ -6,7 +6,7 @@ import PostActions from "./PostActions";
 import Notice from "../ui/Notice";
 import { useApi } from "../../services/useApi";
 import { categories } from "../../data/projects";
-import { listFeed, startDirectChat } from "../../services/api";
+import { listFeedPage, startDirectChat } from "../../services/api";
 
 const PERIODS = { all: 0, week: 7, month: 30 };
 const popularity = (p) => p.likes + p.comments + p.reposts;
@@ -22,12 +22,55 @@ export default function FeedList() {
   const [now] = useState(() => Date.now());
   const [notice, setNotice] = useState(null);
   const [feed, setFeed] = useState([]);
-  useEffect(() => {
-    let active = true;
-    listFeed().then((rows) => { if (active) setFeed(rows); }).catch((error) => { if (active) setNotice({ type: "err", text: error.message }); });
-    return () => { active = false; };
-  }, [user.id]);
   const [cat, setCat] = useState("all");
+  const [status, setStatus] = useState("idle"); // idle | done | error
+  // Estado da paginação: cursor da próxima página, fim da lista e uma "geração"
+  // que muda quando a área STEAM muda, para descartar respostas antigas.
+  const page = useRef({ cursor: null, done: false, busy: false, gen: 0, category: null });
+  const sentinel = useRef(null);
+
+  const loadMore = useCallback(async () => {
+    const state = page.current;
+    if (state.busy || state.done) return;
+    state.busy = true;
+    try {
+      const result = await listFeedPage({ cursor: state.cursor, category: state.category });
+      if (state !== page.current) return;
+      state.cursor = result.nextCursor;
+      state.done = !result.nextCursor;
+      // Sem duplicar: ignora projetos que já estão na lista.
+      setFeed((prev) => {
+        const seen = new Set(prev.map((e) => e.post.id));
+        return [...prev, ...result.entries.filter((e) => !seen.has(e.post.id))];
+      });
+      setStatus(state.done ? "done" : "idle");
+    } catch (error) {
+      if (state === page.current) { setNotice({ type: "err", text: error.message }); setStatus("error"); }
+    } finally {
+      state.busy = false;
+    }
+  }, []);
+
+  useEffect(() => { loadMore(); }, [loadMore]);
+
+  // Scroll infinito: quando o marcador no fim da lista aparece, carrega a próxima página.
+  // O observador é recriado a cada página para disparar de novo se o marcador continuar visível.
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || status !== "idle" || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((items) => { if (items.some((i) => i.isIntersecting)) loadMore(); }, { rootMargin: "600px 0px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [feed.length, status, loadMore]);
+
+  // A área STEAM é filtrada no servidor: trocar recomeça a paginação.
+  const changeCategory = (value) => {
+    setCat(value);
+    page.current = { cursor: null, done: false, busy: false, gen: page.current.gen + 1, category: value === "all" ? null : value };
+    setFeed([]);
+    setStatus("idle");
+    loadMore();
+  };
   const [sort, setSort] = useState("recent");
   const [period, setPeriod] = useState("all");
   const [seeking, setSeeking] = useState(false);
@@ -47,7 +90,7 @@ export default function FeedList() {
       <Notice notice={notice} />
       <div className="mx-auto mb-5 flex max-w-2xl flex-wrap items-center gap-2 card p-3 text-xs">
         <label htmlFor="feed-cat" className="sr-only">Área STEAM</label>
-        <select id="feed-cat" value={cat} onChange={(e) => setCat(e.target.value)} className="rounded-full border border-line bg-white px-3 py-2 text-ink">
+        <select id="feed-cat" value={cat} onChange={(e) => changeCategory(e.target.value)} className="rounded-full border border-line bg-white px-3 py-2 text-ink">
           <option value="all">Todas as áreas STEAM</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
@@ -71,14 +114,17 @@ export default function FeedList() {
           <Link to="/feed" className="inline-flex items-center gap-1 text-xs font-semibold text-blue hover:underline"><X className="h-3.5 w-3.5" /> Limpar busca</Link>
         </p>
       )}
-      {entries.length === 0 && <p className="card p-8 text-center text-sm text-muted">{q || cat !== "all" || seeking || period !== "all" ? "Nenhum projeto encontrado para esses filtros." : "Nenhum projeto no feed ainda."}</p>}
+      {feed.length === 0 && status === "idle" && <p className="card p-8 text-center text-sm text-muted" role="status">Carregando o feed…</p>}
+      {entries.length === 0 && (status !== "idle" || feed.length > 0) && <p className="card p-8 text-center text-sm text-muted">{q || cat !== "all" || seeking || period !== "all" ? "Nenhum projeto encontrado para esses filtros." : "Nenhum projeto no feed ainda."}</p>}
       <div className="mx-auto max-w-2xl space-y-5">
         {entries.map((e) => {
           const p = e.post;
           return (
             <article key={e.key} className="animate-rise overflow-hidden card">
-              {e.type === "repost" && (
-                <p className="flex items-center gap-1.5 border-b border-line-soft px-4 py-2 text-xs text-muted"><Repeat2 className="h-3.5 w-3.5" /> {e.by} repostou</p>
+              {e.repostedBy?.length > 0 && (
+                <p className="flex items-center gap-1.5 border-b border-line-soft px-4 py-2 text-xs text-muted">
+                  <Repeat2 className="h-3.5 w-3.5" /> {e.repostedBy[0]}{e.repostedBy.length > 1 ? ` e mais ${e.repostedBy.length - 1}` : ""} {e.repostedBy.length > 1 ? "repostaram" : "repostou"}
+                </p>
               )}
               <div className="flex items-center gap-2.5 px-4 pt-4">
                 <span className="flex h-10 w-10 items-center justify-center rounded-full bg-navy text-xs font-bold text-white">{p.authorName.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
@@ -124,6 +170,12 @@ export default function FeedList() {
           );
         })}
       </div>
+      <div ref={sentinel} aria-hidden="true" className="h-px" />
+      {status === "idle" && feed.length > 0 && <p className="mx-auto mt-5 max-w-2xl text-center text-xs text-muted" role="status">Carregando mais projetos…</p>}
+      {status === "error" && feed.length > 0 && (
+        <p className="mx-auto mt-5 max-w-2xl text-center"><button type="button" onClick={() => { setStatus("idle"); loadMore(); }} className="btn-secondary btn-sm">Tentar carregar mais</button></p>
+      )}
+      {status === "done" && feed.length > 0 && <p className="mx-auto mt-5 max-w-2xl text-center text-xs text-muted">Você chegou ao fim do feed.</p>}
     </>
   );
 }
