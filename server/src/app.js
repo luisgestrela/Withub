@@ -12,6 +12,9 @@ import { cache } from "./core/cache.js";
 import { createQueue } from "./core/queue.js";
 import { feedRouter } from "./modules/feed/routes.js";
 import { legacyRouter } from "./modules/legacy/routes.js";
+import { searchRouter } from "./modules/search/routes.js";
+import { notificationsRouter } from "./modules/notifications/routes.js";
+import { meetingsRouter } from "./modules/meetings/routes.js";
 
 const tooMany = { error: "Muitas requisições. Tente de novo em instantes." };
 
@@ -67,7 +70,11 @@ export function createApp({ db = admin, queue = createQueue(), store = cache, mo
     res.status(ok ? 200 : 503).json({ ok, uptime: process.uptime(), checks, cache: store.store?.kind, release: config.release });
   }));
 
-  app.use("/api/v1", authed, modules.feed || feedRouter());
+  app.use("/api/v1", authed,
+    modules.feed || feedRouter(),
+    modules.search || searchRouter(),
+    modules.notifications || notificationsRouter(),
+    modules.meetings || meetingsRouter());
   app.use("/api", authed, modules.legacy || legacyRouter());
 
   app.use(notFoundHandler);

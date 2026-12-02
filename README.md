@@ -55,6 +55,14 @@ Mudanças posteriores ficam em [`supabase/migrations/`](./supabase/migrations), 
 | `20261202000200_event_queue.sql` | Extensão `pgmq`, filas `withub_events` e `withub_events_dlq` e funções da fila (só `service_role`) |
 | `20261202000300_event_triggers.sql` | Triggers que publicam os eventos de domínio a partir das RPCs, sem mudar as RPCs |
 | `20261202000400_processed_events.sql` | Tabela de idempotência do worker (RLS ligada, sem acesso do navegador) |
+| `20261203000100_search.sql` | `pg_trgm`, `unaccent`, coluna `search_document` (título A, tags B, descrição C) e RPCs `search_projects` e `search_mentors` |
+| `20261203000200_chat_realtime.sql` | `messages` no Realtime, canais privados `chat:<id>` só para membros, `unread_count()` e `list_messages()` |
+| `20261203000300_notifications.sql` | Tabelas `push_subscriptions`, `notification_preferences` e `notification_deliveries` |
+| `20261203000400_media.sql` | `project_images.variants`, `project_restricted_files.scan_status`, eventos de upload e Storage só libera arquivo limpo |
+| `20261203000500_meetings.sql` | `project_meetings.join_url` (sala Jitsi) e lembretes de 24 h e 1 h |
+| `20261203000600_scheduled_jobs.sql` | `pg_cron`: lembretes (5 min), resumo semanal (segunda 12:00 UTC) e limpeza diária |
+
+Testes de permissão em SQL (pgTAP) ficam em `supabase/tests/` e rodam com `supabase test db`.
 
 Se a migration da fila falhar por permissão, ative **Integrations → Queues** no painel do Supabase e rode de novo.
 
@@ -76,7 +84,11 @@ API Gateway Express entre o frontend e o Supabase, organizada como monolito modu
 | `GET /api/v1/feed?cursor=&limit=20&category=` | Feed público paginado (keyset por `published_at desc, id desc`), `{ items, nextCursor }`; padrão 20, máximo 100 |
 | `GET /api/feed` | Alias antigo (até 500 itens), mantido até todos os clientes migrarem |
 | `GET /api/mentors` | Diretório de mentores com cache de 60 s |
-| `GET /api/projects/:id/files/:fileId/download` | Confere a permissão (RLS) e assina o download de arquivo restrito |
+| `GET /api/projects/:id/files/:fileId/download` | Confere a permissão (RLS) e assina o download, só para arquivo escaneado e limpo (423 em verificação, 403 se infectado) |
+| `GET /api/v1/search?q=&category=&type=project\|mentor&cursor=` | Busca de projetos (texto completo + trigram, tolera erro de digitação) ou de mentores |
+| `GET/PUT /api/v1/notifications/preferences` | Preferências de e-mail e push por tipo de aviso |
+| `POST/DELETE /api/v1/notifications/push-subscriptions` | Inscreve ou remove o navegador no web push |
+| `GET /api/v1/meetings/:id/ics` | Convite `.ics` da reunião para quem pode vê-la |
 
 Comportamento comum a todas as rotas:
 
@@ -102,7 +114,41 @@ O worker (`server/src/worker.js`) funciona assim:
 - quando um handler falha, tenta de novo com backoff de 10, 20, 40 e 80 s;
 - na 5ª falha, move o evento para `withub_events_dlq`.
 
-Nesta fase os handlers só registram o evento no log. No plano free do Render o worker roda dentro da API (`RUN_WORKER=true`). Como processo separado: `npm run worker`.
+No plano free do Render o worker roda dentro da API (`RUN_WORKER=true`). Como processo separado: `npm run worker`.
+
+### Módulos da Fase 2
+
+**Busca (`modules/search/`).** A interface `SearchProvider` está pronta para um futuro Meilisearch. Por enquanto só existe o provider Postgres. As telas Explorar STEAM, Explorar projetos (mentor) e Conexões buscam no servidor, com espera de 300 ms entre teclas.
+
+**Chat em tempo real.** Usa Supabase Realtime: Postgres Changes em `messages`, filtrado pela conversa. O canal privado `chat:<id>` traz o "digitando" (Broadcast) e quem está online (Presence). As mensagens carregam de 50 em 50, e as mais antigas aparecem ao rolar para cima.
+
+**Notificações (`modules/notifications/`).** O aviso dentro do site continua sendo criado pelas RPCs. Este módulo cuida de e-mail (Resend + React Email) e web push (VAPID + `public/sw.js`), respeitando as preferências de cada usuário:
+
+- **Padrão:** no site sempre, e-mail ligado, push desligado.
+- **Limite:** no máximo 1 e-mail por tipo por hora. O excesso entra no resumo semanal.
+- **Templates:**
+  - mentoria solicitada ou aceita;
+  - feedback recebido;
+  - projeto avaliado;
+  - reunião agendada, com `.ics` anexo;
+  - lembrete de reunião;
+  - resumo semanal.
+- **Tela de preferências:** Notificações → Preferências.
+
+**Mídia (`modules/media/`).**
+
+- Gera variantes WebP de 320, 768 e 1280 px sem EXIF. O feed usa as de 320 e 768.
+- Avatar de 256 px: a foto sobe como arquivo, nunca como dataURL.
+- Antivírus ClamAV nos arquivos restritos. Sem `CLAMAV_HOST`, os arquivos ficam bloqueados ("em verificação").
+- Limpeza diária de arquivos órfãos, em simulação até `MEDIA_CLEANUP_DRY_RUN=false`.
+
+Para reprocessar o que já existia antes da Fase 2:
+
+```bash
+cd server && node --env-file=../.env scripts/media-backfill.js   # --images ou --files para só um tipo
+```
+
+**Reuniões (`modules/meetings/`).** Toda reunião ganha uma sala Jitsi (`https://meet.jit.si/withub-<id>`) e um convite `.ics`. Os lembretes saem 24 h e 1 h antes, no site, por e-mail e por push.
 
 ```bash
 cd server && npm install && npm run dev   # API em http://localhost:3000
@@ -115,7 +161,9 @@ O CI (`.github/workflows/ci.yml`) roda lint, build e os testes do backend em tod
 
 1. Suba o projeto (com `render.yaml` na raiz) para o GitHub.
 2. Render → **New → Blueprint** → escolha o repositório. Serão criados `withub-api` e `withub-web`.
-3. Preencha as variáveis marcadas como secretas (veja `.env.example`). `ALLOWED_ORIGINS` = URL do `withub-web`; `VITE_API_URL` = URL do `withub-api`. Opcionais: `REDIS_URL` (Upstash), `SENTRY_DSN` e `VITE_SENTRY_DSN`.
+3. Preencha as variáveis marcadas como secretas (veja `.env.example`). `ALLOWED_ORIGINS` = URL do `withub-web`; `VITE_API_URL` = URL do `withub-api`. Opcionais: `REDIS_URL` (Upstash), `SENTRY_DSN`, `VITE_SENTRY_DSN`, `RESEND_API_KEY` + `EMAIL_FROM`, `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` (e `VITE_VAPID_PUBLIC_KEY`), `CLAMAV_HOST` e `PUBLIC_APP_URL`.
+
+O ClamAV (`clamd`) precisa de cerca de 1 GB de RAM e não cabe no plano grátis do Render. Rode-o em um serviço à parte (um container `clamav/clamav` com a porta 3310 acessível só pela API) e aponte `CLAMAV_HOST` para ele.
 4. No Supabase → Authentication → URL Configuration, adicione a URL do `withub-web` em *Site URL* / *Redirect URLs*.
 
 No plano gratuito a API "dorme" após ~15 min sem uso e leva cerca de 30–60 s para acordar; nesse intervalo o frontend usa o Supabase direto (fallback), mas o `fresh` do cache só volta quando a API estiver ativa.

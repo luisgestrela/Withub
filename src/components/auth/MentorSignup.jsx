@@ -39,7 +39,7 @@ export default function MentorSignup({ headRef, initialMode = "signup", onSwitch
         if (!m.terms) throw new Error("Aceite os termos de uso e a política de privacidade (LGPD).");
         const result = await registerMentor({ ...m, specialties: parseList(m.specialties) });
         if (result.needsEmailConfirmation) {
-          setNotice({ type: "ok", text: "Cadastro iniciado. Confirme seu e-mail pelo link enviado para concluir o acesso." });
+          setNotice({ type: "ok", text: m.photo ? "Cadastro iniciado. Confirme seu e-mail pelo link enviado para concluir o acesso. Depois do primeiro login, adicione sua foto em Meu perfil." : "Cadastro iniciado. Confirme seu e-mail pelo link enviado para concluir o acesso." });
           return;
         }
         navigate("/mentor", { replace: true, state: { welcome: true } });

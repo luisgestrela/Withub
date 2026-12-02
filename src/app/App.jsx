@@ -12,6 +12,7 @@ import Feed from "../pages/shared/Feed";
 import MyProjects from "../pages/student/MyProjects";
 import ExploreSteam from "../pages/student/ExploreSteam";
 import Notifications from "../pages/shared/Notifications";
+import NotificationSettings from "../pages/shared/NotificationSettings";
 import MentorExplore from "../pages/mentor/MentorExplore";
 import PostDetail from "../pages/shared/PostDetail";
 import Chat from "../pages/mentor/Chat";
@@ -34,6 +35,11 @@ function Guard({ roles, children }) {
     if (!ready) return null;
     if (!isLoggedIn()) return <Navigate to="/entrar" replace />;
     return roles.includes(user.role) ? children : <Navigate to={homeFor(user.role)} replace />;
+}
+// Link dos e-mails (/notificacoes/preferencias): leva à tela do portal de cada perfil.
+function SettingsRedirect() {
+    const { user } = useApi();
+    return <Navigate to={`${user.role === "mentor" ? "/mentor" : "/aluno"}/notificacoes/preferencias`} replace />;
 }
 // Visitante vê a landing; quem já está logado vai direto ao seu portal.
 function Home() {
@@ -73,6 +79,9 @@ export default function App() {
                 <Route path="/mentor/chat" element={<Guard roles={MENTOR}><Chat /></Guard>} />
                 <Route path="/mentor/chat/:id" element={<Guard roles={MENTOR}><Chat /></Guard>} />
                 <Route path="/mentor/notificacoes" element={<Guard roles={MENTOR}><Notifications /></Guard>} />
+                <Route path="/mentor/notificacoes/preferencias" element={<Guard roles={MENTOR}><NotificationSettings /></Guard>} />
+                <Route path="/aluno/notificacoes/preferencias" element={<Guard roles={STUDENT}><NotificationSettings /></Guard>} />
+                <Route path="/notificacoes/preferencias" element={<Protected><SettingsRedirect /></Protected>} />
                 <Route path="/mentor/indicadores" element={<Guard roles={MENTOR}><MentorIndicators /></Guard>} />
                 <Route path="/mentores/chat" element={<Navigate to="/mentor/chat" replace />} />
                 <Route path="/mentores/:id" element={<Protected><MentorProfile /></Protected>} />

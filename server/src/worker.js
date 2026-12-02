@@ -90,13 +90,25 @@ export function createWorker({ queue, handlers, batchSize = 10, idleMs = 5_000, 
   };
 }
 
+// Junta os handlers de vários módulos: um evento pode ter mais de um consumidor,
+// executados em sequência. Cada handler é idempotente, então uma nova tentativa
+// depois de falha parcial não duplica efeitos.
+export function composeHandlers(...maps) {
+  const byType = new Map();
+  for (const map of maps) for (const [type, fn] of Object.entries(map)) byType.set(type, [...(byType.get(type) || []), fn]);
+  return Object.fromEntries([...byType].map(([type, fns]) => [type, async (event, ctx) => { for (const fn of fns) await fn(event, ctx); }]));
+}
+
 // Monta o worker com a fila real e os handlers dos módulos.
 export async function startWorker() {
-  const [{ config }, { createQueue }, { logHandlers }] = await Promise.all([
+  const [{ config }, { createQueue }, { logHandlers }, { notificationHandlers }, { mediaHandlers }] = await Promise.all([
     import("./core/config.js"), import("./core/queue.js"), import("./modules/feed/handlers.js"),
+    import("./modules/notifications/handlers.js"), import("./modules/media/handlers.js"),
   ]);
   const worker = createWorker({
-    queue: createQueue(), handlers: { ...logHandlers }, batchSize: config.workerBatchSize, idleMs: config.workerIdleMs,
+    queue: createQueue(),
+    handlers: composeHandlers(logHandlers, notificationHandlers(), mediaHandlers()),
+    batchSize: config.workerBatchSize, idleMs: config.workerIdleMs,
   });
   worker.start();
   return worker;

@@ -89,7 +89,7 @@ export async function signUpMentor({ name, email, password, institution, positio
   fail(registerError);
   if (photo) {
     const blob = await (await fetch(photo)).blob();
-    const path = `${data.user.id}/avatar`;
+    const path = `${data.user.id}/original-${Date.now()}`;
     const { error: uploadError } = await supabase.storage.from("withub-avatars").upload(path, blob, { upsert: true, contentType: blob.type });
     fail(uploadError);
     const { error: profileError } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", data.user.id);

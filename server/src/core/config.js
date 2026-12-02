@@ -35,4 +35,17 @@ export const config = {
   runWorker: process.env.RUN_WORKER === "true",
   workerBatchSize: number("WORKER_BATCH_SIZE", 10),
   workerIdleMs: number("WORKER_IDLE_MS", 5_000),
+
+  // Fase 2 · Notificações (e-mail com Resend, push com VAPID). Vazio = canal desligado.
+  publicAppUrl: (process.env.PUBLIC_APP_URL || "http://localhost:5173").replace(/\/$/, ""),
+  resendApiKey: process.env.RESEND_API_KEY || "",
+  emailFrom: process.env.EMAIL_FROM || "WitHub <nao-responda@example.com>",
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+
+  // Fase 2 · Mídia. CLAMAV_HOST aceita "host" ou "host:porta" (padrão 3310).
+  clamavHost: (process.env.CLAMAV_HOST || "").split(":")[0],
+  clamavPort: Number((process.env.CLAMAV_HOST || "").split(":")[1]) || 3310,
+  // Limpeza de órfãos começa em simulação: só lista no log até MEDIA_CLEANUP_DRY_RUN=false.
+  mediaCleanupDryRun: process.env.MEDIA_CLEANUP_DRY_RUN !== "false",
 };

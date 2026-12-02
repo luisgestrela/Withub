@@ -6,7 +6,8 @@ import CategoryChip from "../../components/ui/CategoryChip";
 import Notice from "../../components/ui/Notice";
 import { categories } from "../../data/projects";
 import { useApi } from "../../services/useApi";
-import { offerMentorship, recommendProjects } from "../../services/api";
+import { offerMentorship, recommendProjects, searchProjects } from "../../services/api";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.js";
 
 const TABS = [{ key: "recommended", label: "Recomendados" }, { key: "all", label: "Todos os projetos" }];
 
@@ -22,8 +23,17 @@ export default function MentorExplore() {
   // Só projetos ainda não publicados: a publicação depende do aval do mentor.
   const posts = recs.map((r) => r.post);
   const base = tab === "recommended" ? recs.map((r) => r.post) : posts;
-  const needle = q.trim().toLowerCase();
-  const list = base.filter((p) => (cat === "all" || p.category === cat) && (!needle || [p.title, p.description, p.authorName, ...p.tech, ...p.skills].join(" ").toLowerCase().includes(needle)));
+  const term = useDebouncedValue(q.trim(), 300);
+  const [found, setFound] = useState(null); // null = sem busca ativa
+  useEffect(() => {
+    let active = true;
+    if (term.length < 2) { Promise.resolve().then(() => { if (active) setFound(null); }); return () => { active = false; }; }
+    searchProjects({ q: term, category: cat === "all" ? null : cat, limit: 60 })
+      .then((page) => { if (active) setFound(page.entries.map((e) => e.post)); })
+      .catch((error) => { if (active) setNotice({ type: "err", text: error.message }); });
+    return () => { active = false; };
+  }, [term, cat]);
+  const list = found ?? base.filter((p) => cat === "all" || p.category === cat);
   const offer = (id) => offerMentorship(id).then(() => setNotice({ type: "ok", text: "Oferta enviada. O estudante precisa autorizar a mentoria." })).catch((e) => setNotice({ type: "err", text: e.message }));
   return (
     <AppShell nav={mentorNavFor(user.id)} user={user} subtitle="Mentor">
@@ -43,17 +53,17 @@ export default function MentorExplore() {
         </select>
       </div>
       {list.length === 0 ? (
-        <p className="card p-8 text-center text-sm text-muted">{tab === "recommended" ? "Nenhuma recomendação para o seu perfil. Complete suas especialidades e áreas STEAM no perfil." : "Nenhum projeto não publicado encontrado."}</p>
+        <p className="card p-8 text-center text-sm text-muted">{found ? `Nenhum projeto encontrado para “${term}”.` : tab === "recommended" ? "Nenhuma recomendação para o seu perfil. Complete suas especialidades e áreas STEAM no perfil." : "Nenhum projeto não publicado encontrado."}</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((p) => (
             <article key={p.id} className="flex flex-col overflow-hidden card">
               {p.images[0] ? <img src={p.images[0]} alt={`Capa de ${p.title}`} className="h-32 w-full object-cover" /> : <div className={`h-32 bg-navy`} />}
               <div className="flex flex-1 flex-col gap-2 p-4">
-                <div className="flex flex-wrap items-center gap-2"><CategoryChip id={p.category} /><span className="rounded-full bg-draft-bg px-2 py-0.5 text-[11px] font-medium text-draft">Não publicado</span></div>
+                <div className="flex flex-wrap items-center gap-2"><CategoryChip id={p.category} />{p.visibility !== "public" && <span className="rounded-full bg-draft-bg px-2 py-0.5 text-[11px] font-medium text-draft">Não publicado</span>}</div>
                 <Link to={`/mentor/projetos/${p.id}`} className="text-[15px] font-semibold leading-snug text-ink hover:text-blue">{p.title}</Link>
                 <p className="text-xs text-muted">por {p.authorName}</p>
-                {tab === "recommended" && <p className="text-xs text-muted">{(reasonsOf.get(p.id) || []).join(" · ")}</p>}
+                {(tab === "recommended" || found) && reasonsOf.has(p.id) && <p className="text-xs text-muted">{(reasonsOf.get(p.id) || []).join(" · ")}</p>}
                 <div className="mt-auto flex gap-2 pt-3">
                   <Link to={`/mentor/projetos/${p.id}`} className="btn-secondary btn-sm">Ver projeto</Link>
                   <button onClick={() => offer(p.id)} className="btn-primary btn-sm">Oferecer mentoria</button>
