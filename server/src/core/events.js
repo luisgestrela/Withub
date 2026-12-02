@@ -20,6 +20,8 @@ export const EVENT_TYPES = [
   "media.cleanup",
   "meeting.reminder",
   "digest.weekly",
+  // Fase 3A
+  "portfolio.generate.requested",
 ];
 
 const id = z.string().min(1);
@@ -46,6 +48,8 @@ export const payloadSchemas = {
   "media.cleanup": z.object({}).passthrough(),
   "meeting.reminder": z.object({ meetingId: uuid, window: z.enum(["24h", "1h"]), startsAt: z.string() }),
   "digest.weekly": z.object({}).passthrough(),
+  // Fase 3A (publicado pelo módulo portfolio ao pedir uma geração completa ou de seção)
+  "portfolio.generate.requested": z.object({ versionId: uuid, usageId: uuid, section: z.string().nullable() }),
 };
 
 export const eventSchema = z.object({

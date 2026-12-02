@@ -15,6 +15,9 @@ import { legacyRouter } from "./modules/legacy/routes.js";
 import { searchRouter } from "./modules/search/routes.js";
 import { notificationsRouter } from "./modules/notifications/routes.js";
 import { meetingsRouter } from "./modules/meetings/routes.js";
+import { credentialsRouter, jwksRouter } from "./modules/credentials/routes.js";
+import { portfolioRouter } from "./modules/portfolio/routes.js";
+import { portfolioPublicRouter, shareRouter } from "./modules/portfolio/public-routes.js";
 
 const tooMany = { error: "Muitas requisições. Tente de novo em instantes." };
 
@@ -70,7 +73,13 @@ export function createApp({ db = admin, queue = createQueue(), store = cache, mo
     res.status(ok ? 200 : 503).json({ ok, uptime: process.uptime(), checks, cache: store.store?.kind, release: config.release });
   }));
 
+  // Rotas públicas (sem login): verificação de credenciais, chave pública e portfólios publicados.
+  app.use(modules.jwks || jwksRouter());
+  app.use(modules.share || shareRouter());
+  app.use("/api/v1", modules.credentials || credentialsRouter(), modules.portfolioPublic || portfolioPublicRouter());
+
   app.use("/api/v1", authed,
+    modules.portfolio || portfolioRouter(),
     modules.feed || feedRouter(),
     modules.search || searchRouter(),
     modules.notifications || notificationsRouter(),

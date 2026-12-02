@@ -62,6 +62,10 @@ Mudanças posteriores ficam em [`supabase/migrations/`](./supabase/migrations), 
 | `20261203000500_meetings.sql` | `project_meetings.join_url` (sala Jitsi) e lembretes de 24 h e 1 h |
 | `20261203000600_scheduled_jobs.sql` | `pg_cron`: lembretes (5 min), resumo semanal (segunda 12:00 UTC) e limpeza diária |
 
+| `20261204000100_credentials.sql` | Tabela `project_credentials` (credencial assinada; só servidor) |
+| `20261204000200_portfolio.sql` | `portfolios`, `portfolio_versions` (publicada é imutável), `portfolio_sources`, `portfolio_endorsements`, `portfolio_ai_usage` e bucket `withub-portfolio-renders` |
+| `20261204000300_ai_consent.sql` | Versão `ai-1` em `legal_document_versions`, aceite em `legal_consents`, `accept_ai_processing()` e `has_ai_consent()` |
+
 Testes de permissão em SQL (pgTAP) ficam em `supabase/tests/` e rodam com `supabase test db`.
 
 Se a migration da fila falhar por permissão, ative **Integrations → Queues** no painel do Supabase e rode de novo.
@@ -89,6 +93,20 @@ API Gateway Express entre o frontend e o Supabase, organizada como monolito modu
 | `GET/PUT /api/v1/notifications/preferences` | Preferências de e-mail e push por tipo de aviso |
 | `POST/DELETE /api/v1/notifications/push-subscriptions` | Inscreve ou remove o navegador no web push |
 | `GET /api/v1/meetings/:id/ics` | Convite `.ics` da reunião para quem pode vê-la |
+| `GET /api/v1/verify/:code` | **Público.** Dados públicos da licença `WH-AAAA-XXXXXX`, status e credencial assinada (30 req/min por IP) |
+| `GET /.well-known/jwks.json` | **Público.** Chave pública Ed25519 para validar as credenciais |
+| `GET /api/v1/portfolio` | Situação do portfólio do estudante (versão atual, consentimento, uso do dia, importações) |
+| `POST /api/v1/portfolio/consent` | Registra o consentimento para tratamento por IA |
+| `POST /api/v1/portfolio/generate` | Coleta as fontes e enfileira a geração; dados iguais à última versão → devolve a existente sem chamar a IA |
+| `GET/PATCH /api/v1/portfolio/versions/:id` | Rascunho com as fontes de cada item / salva edições |
+| `POST /api/v1/portfolio/versions/:id/regenerate-section` | Regenera uma seção |
+| `POST /api/v1/portfolio/versions/:id/publish` | Congela a versão e publica (`link` ou `public`) |
+| `POST /api/v1/portfolio/import/lattes` · `/github` · `/certificate` | Importa XML do Lattes (2 MB), repositórios públicos do GitHub ou certificado em PDF (5 MB) |
+| `DELETE /api/v1/portfolio` | Exclui portfólio, versões, fontes, endossos e arquivos (LGPD) |
+| `GET /api/v1/p/:slug` · `/pdf` · `/og.png` | **Público.** Versão publicada em JSON, PDF e imagem 1200×630 (guardados por versão) |
+| `GET /share/p/:slug` | **Público.** Link para redes sociais: HTML com Open Graph e JSON-LD que leva a `/p/:slug` |
+| `POST /api/v1/portfolio/:id/endorsements` | Mentor que aprovou o projeto endossa (frase de até 280 caracteres) |
+| `GET /api/v1/mentor/endorsement-requests` | Projetos aprovados pelo mentor, já em portfólios, ainda sem endosso |
 
 Comportamento comum a todas as rotas:
 
@@ -149,6 +167,31 @@ cd server && node --env-file=../.env scripts/media-backfill.js   # --images ou -
 ```
 
 **Reuniões (`modules/meetings/`).** Toda reunião ganha uma sala Jitsi (`https://meet.jit.si/withub-<id>`) e um convite `.ics`. Os lembretes saem 24 h e 1 h antes, no site, por e-mail e por push.
+
+### Módulos da Fase 3A
+
+**Credenciais (`modules/credentials/`).** Quando um projeto é aprovado ou publicado, o worker emite a licença `WH-AAAA-XXXXXX` como credencial assinada:
+
+- formato Open Badges 3.0 / W3C Verifiable Credential (JWT `vc+jwt`, Ed25519);
+- a licença muda para `issued`;
+- a chave pública fica em `/.well-known/jwks.json`;
+- a página `/verificar/:code` mostra titular, projeto, data, status e quem aprovou, com QR code;
+- o detalhe do projeto também mostra o QR.
+
+Gere a chave com:
+
+```bash
+cd server && node scripts/generate-credential-key.js
+```
+
+**Portfólio com IA (`modules/portfolio/`).** O estudante gera um currículo no estilo Lattes em `/aluno/portfolio`. O fluxo é:
+
+1. **Coleta:** reúne os dados com o token do próprio estudante (RLS). Nunca usa notas privadas de mentor, arquivos restritos nem e-mail.
+2. **Geração:** roda na fila (`portfolio.generate.requested`), com o prompt `portfolio-v1` e saída estruturada pelo SDK oficial da Anthropic. Se o modelo recusar um pedido, o fallback do servidor da Anthropic tenta outro modelo na mesma chamada.
+3. **Validação:** todo item precisa citar uma fonte existente e de tipo permitido na seção. Prêmio só vale com fonte do Lattes ou de certificado. Anos e códigos de licença precisam estar nas fontes. Títulos, datas e licenças são copiados pelo servidor.
+4. **Revisão e publicação:** o estudante revisa no editor por seções, com a fonte de cada item, e publica uma versão imutável em `/p/:slug`, com PDF, QR code, imagem de compartilhamento e JSON-LD.
+
+Limites por usuário por dia: 5 gerações e 20 regenerações de seção. Tokens e custo estimado ficam registrados por versão. Antes da primeira geração, o estudante dá consentimento explícito. Os testes da IA usam respostas gravadas (`server/test/fixtures/portfolio/`).
 
 ```bash
 cd server && npm install && npm run dev   # API em http://localhost:3000

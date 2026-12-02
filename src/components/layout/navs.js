@@ -1,10 +1,11 @@
-import { Newspaper, LayoutDashboard, FolderGit2, Compass, Bell, Plus, BarChart3, MessageSquare, Users, User } from "lucide-react";
+import { Newspaper, LayoutDashboard, FolderGit2, Compass, Bell, Plus, BarChart3, MessageSquare, Users, User, FileUser } from "lucide-react";
 
 export const studentNav = [
   { to: "/feed", label: "Feed", icon: Newspaper },
   { to: "/aluno", label: "Meu Painel", icon: LayoutDashboard },
   { to: "/aluno/projetos", label: "Meus Projetos", icon: FolderGit2 },
   { to: "/aluno/explorar", label: "Explorar STEAM", icon: Compass },
+  { to: "/aluno/portfolio", label: "Portfólio", icon: FileUser },
   { to: "/aluno/notificacoes", label: "Notificações", icon: Bell },
   { to: "/aluno/novo-projeto", label: "Publicar projeto", icon: Plus },
 ];

@@ -101,13 +101,14 @@ export function composeHandlers(...maps) {
 
 // Monta o worker com a fila real e os handlers dos módulos.
 export async function startWorker() {
-  const [{ config }, { createQueue }, { logHandlers }, { notificationHandlers }, { mediaHandlers }] = await Promise.all([
+  const [{ config }, { createQueue }, { logHandlers }, { notificationHandlers }, { mediaHandlers }, { credentialHandlers }, { portfolioHandlers }] = await Promise.all([
     import("./core/config.js"), import("./core/queue.js"), import("./modules/feed/handlers.js"),
     import("./modules/notifications/handlers.js"), import("./modules/media/handlers.js"),
+    import("./modules/credentials/handlers.js"), import("./modules/portfolio/handlers.js"),
   ]);
   const worker = createWorker({
     queue: createQueue(),
-    handlers: composeHandlers(logHandlers, notificationHandlers(), mediaHandlers()),
+    handlers: composeHandlers(logHandlers, notificationHandlers(), mediaHandlers(), credentialHandlers(), portfolioHandlers()),
     batchSize: config.workerBatchSize, idleMs: config.workerIdleMs,
   });
   worker.start();

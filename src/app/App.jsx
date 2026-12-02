@@ -13,6 +13,9 @@ import MyProjects from "../pages/student/MyProjects";
 import ExploreSteam from "../pages/student/ExploreSteam";
 import Notifications from "../pages/shared/Notifications";
 import NotificationSettings from "../pages/shared/NotificationSettings";
+import Portfolio from "../pages/student/Portfolio";
+import Verify from "../pages/public/Verify";
+import PublicPortfolio from "../pages/public/PublicPortfolio";
 import MentorExplore from "../pages/mentor/MentorExplore";
 import PostDetail from "../pages/shared/PostDetail";
 import Chat from "../pages/mentor/Chat";
@@ -62,6 +65,9 @@ export default function App() {
             <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/entrar" element={<Auth />} />
+                <Route path="/verificar/:code" element={<Verify />} />
+                <Route path="/p/:slug" element={<PublicPortfolio />} />
+                <Route path="/aluno/portfolio" element={<Guard roles={STUDENT}><Portfolio /></Guard>} />
                 <Route path="/cadastro" element={<Navigate to="/entrar" replace />} />
                 <Route path="/feed" element={<Protected><Feed /></Protected>} />
                 <Route path="/publicacao/:id" element={<Protected><PostDetail /></Protected>} />
