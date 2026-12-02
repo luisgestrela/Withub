@@ -1,5 +1,5 @@
 import { supabase } from "./supabase.js";
-import { backendGet } from "./backend.js";
+import { backendGet, backendRequest } from "./backend.js";
 
 const unwrap = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const signedImage = async (path) => {
@@ -8,11 +8,35 @@ const signedImage = async (path) => {
   return data.signedUrl;
 };
 
+// Assina as imagens de vários projetos numa chamada, preferindo as variantes WebP
+// (320 e 768 px) geradas pelo worker; sem variantes ainda, usa o original.
+async function signProjectImagesClient(imageRows) {
+  const paths = new Set();
+  for (const row of imageRows) {
+    const v = row.variants || {};
+    if (v["768"] || v["320"]) { if (v["320"]) paths.add(v["320"]); if (v["768"]) paths.add(v["768"]); }
+    else paths.add(row.storage_path);
+  }
+  const signed = paths.size ? unwrap(await supabase.storage.from("withub-project-media").createSignedUrls([...paths], 3600)) : [];
+  const urlByPath = new Map(signed.map((item) => [item.path, item.signedUrl]));
+  const byProject = {};
+  for (const row of imageRows) {
+    const v = row.variants || {};
+    const small = v["320"] ? urlByPath.get(v["320"]) : null;
+    const medium = v["768"] ? urlByPath.get(v["768"]) : null;
+    const entry = byProject[row.project_id] ||= { urls: [], variants: [] };
+    entry.urls[row.sort_order] = medium || small || urlByPath.get(row.storage_path) || null;
+    entry.variants[row.sort_order] = { 320: small, 768: medium, webp: Boolean(small || medium) };
+  }
+  for (const entry of Object.values(byProject)) { entry.urls = entry.urls.filter((u) => u !== undefined); entry.variants = entry.variants.filter((v) => v !== undefined); }
+  return byProject;
+}
+
 function mapProject(row, extras = {}) {
   return {
     id: row.id, ownerId: row.owner_id, authorName: row.author_name, title: row.title,
     description: row.description, category: row.category, cover: row.cover_gradient,
-    images: extras.images || [], skills: row.skills || [], knowledge: row.knowledge || [],
+    images: extras.images || [], imageVariants: extras.imageVariants || [], skills: row.skills || [], knowledge: row.knowledge || [],
     tech: row.technologies || [], visibility: row.visibility, createdAt: Date.parse(row.created_at),
     likes: Number(row.like_count || 0), comments: Number(row.comment_count || 0), reposts: Number(row.repost_count || 0),
     liked: !!extras.liked, reposted: !!extras.reposted, stage: row.stage || null,
@@ -64,28 +88,23 @@ async function loadFeedPageDirect({ cursor, category, limit }) {
   const userId = userResult?.user?.id;
   const [teams, imageRows, reposts, myLikes] = await Promise.all([
     supabase.from("project_team").select("project_id,mentor_id,mentor_name,status,role").in("project_id", ids),
-    supabase.from("project_images").select("project_id,storage_path,sort_order").in("project_id", ids).order("sort_order"),
+    supabase.from("project_images").select("project_id,storage_path,sort_order,variants").in("project_id", ids).order("sort_order"),
     supabase.from("project_reposts").select("project_id,user_id,created_at").in("project_id", ids).order("created_at", { ascending: false }).limit(ids.length * 12),
     userId ? supabase.from("project_likes").select("project_id").eq("user_id", userId).in("project_id", ids) : Promise.resolve({ data: [] }),
   ]);
   for (const result of [teams, imageRows, reposts, myLikes]) if (result.error) throw new Error(result.error.message);
-  const paths = imageRows.data || [];
-  const signed = paths.length
-    ? unwrap(await supabase.storage.from("withub-project-media").createSignedUrls(paths.map((p) => p.storage_path), 3600))
-    : [];
-  const urlByPath = new Map(signed.map((item) => [item.path, item.signedUrl]));
+  const images = await signProjectImagesClient(imageRows.data || []);
   const reposterIds = [...new Set((reposts.data || []).map((r) => r.user_id))];
   const { data: people } = reposterIds.length ? await supabase.from("profiles").select("id,full_name").in("id", reposterIds) : { data: [] };
   const names = new Map((people || []).map((p) => [p.id, p.full_name]));
   const liked = new Set((myLikes.data || []).map((r) => r.project_id));
 
   const items = page.map((row) => {
-    const imageUrls = [];
-    for (const item of paths) if (item.project_id === row.id) imageUrls[item.sort_order] = urlByPath.get(item.storage_path) || null;
     const projectReposts = (reposts.data || []).filter((r) => r.project_id === row.id);
     return {
       ...row,
-      image_urls: imageUrls.filter((url) => url !== undefined),
+      image_urls: images[row.id]?.urls || [],
+      image_variants: images[row.id]?.variants || [],
       team: (teams.data || []).filter((t) => t.project_id === row.id),
       reposted_by: projectReposts.slice(0, 3).map((r) => ({ user_id: r.user_id, name: names.get(r.user_id) || "Alguém", at: r.created_at })),
       liked_by_me: liked.has(row.id),
@@ -99,6 +118,7 @@ async function loadFeedPageDirect({ cursor, category, limit }) {
 function toFeedEntry(item, userId) {
   const post = mapProject(item, {
     images: item.image_urls || [],
+    imageVariants: item.image_variants || [],
     liked: item.liked_by_me,
     reposted: item.reposted_by_me,
     mentors: (item.team || []).map((t) => ({ id: t.mentor_id, name: t.mentor_name, status: t.status, role: t.role })),
@@ -120,12 +140,66 @@ export async function loadFeedPage({ cursor = null, category = null, limit = FEE
   return { entries: page.items.map((item) => toFeedEntry(item, userResult?.user?.id)), nextCursor: page.nextCursor };
 }
 
+// ── Busca (Fase 2) ─────────────────────────────────────────────────────
+// Usa GET /api/v1/search; sem backend, chama as mesmas RPCs (search_projects e
+// search_mentors) direto no Supabase, com o mesmo cursor opaco.
+const encodeSearchCursor = (score, id) => toBase64Url(`${score}|${id}`);
+const decodeSearchCursor = (cursor) => { try { const raw = fromBase64Url(cursor); return /^[0-9]+(\.[0-9]+)?\|[A-Za-z0-9_-]{1,64}$/.test(raw) ? raw : null; } catch { return null; } };
+
+export async function searchProjectsPage({ q, category = null, cursor = null, limit = FEED_PAGE_SIZE } = {}) {
+  const params = new URLSearchParams({ q, type: "project", limit: String(limit) });
+  if (category) params.set("category", category);
+  if (cursor) params.set("cursor", cursor);
+  let page = await backendGet(`/api/v1/search?${params}`);
+  if (!Array.isArray(page?.items)) {
+    const hits = unwrap(await supabase.rpc("search_projects", { p_query: q, p_category: category, p_cursor: cursor ? decodeSearchCursor(cursor) : null, p_limit: limit })) || [];
+    const top = hits.slice(0, limit);
+    const ids = top.map((h) => h.id);
+    const [rows, teams, imageRows] = ids.length ? await Promise.all([
+      supabase.from("project_feed").select("*").in("id", ids),
+      supabase.from("project_team").select("project_id,mentor_id,mentor_name,status,role").in("project_id", ids),
+      supabase.from("project_images").select("project_id,storage_path,sort_order,variants").in("project_id", ids).order("sort_order"),
+    ]) : [{ data: [] }, { data: [] }, { data: [] }];
+    for (const r of [rows, teams, imageRows]) if (r.error) throw new Error(r.error.message);
+    const images = await signProjectImagesClient(imageRows.data || []);
+    const byId = new Map((rows.data || []).map((r) => [r.id, r]));
+    const last = top[top.length - 1];
+    page = {
+      items: top.map((h) => byId.get(h.id)).filter(Boolean).map((row) => ({
+        ...row, image_urls: images[row.id]?.urls || [], image_variants: images[row.id]?.variants || [],
+        team: (teams.data || []).filter((t) => t.project_id === row.id),
+      })),
+      nextCursor: hits.length > limit && last ? encodeSearchCursor(last.score, last.id) : null,
+    };
+  }
+  const { data: userResult } = await supabase.auth.getUser();
+  return { entries: page.items.map((item) => toFeedEntry(item, userResult?.user?.id)), nextCursor: page.nextCursor };
+}
+
+function mapMentor(row) {
+  return { id: row.id, name: row.full_name, initials: row.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(), institution: row.institution || "", position: row.position, specialties: row.specialties || [], steamAreas: row.steam_areas || [], bio: row.bio, education: row.education, experience: row.experience, links: row.links || {}, photo: row.avatar_path ? supabase.storage.from("withub-avatars").getPublicUrl(row.avatar_path).data.publicUrl : "" };
+}
+
+export async function searchMentorsPage({ q, cursor = null, limit = 50 } = {}) {
+  const params = new URLSearchParams({ q, type: "mentor", limit: String(limit) });
+  if (cursor) params.set("cursor", cursor);
+  const page = await backendGet(`/api/v1/search?${params}`);
+  if (Array.isArray(page?.items)) return { items: page.items.map(mapMentor), nextCursor: page.nextCursor };
+  const hits = unwrap(await supabase.rpc("search_mentors", { p_query: q, p_cursor: cursor ? decodeSearchCursor(cursor) : null, p_limit: limit })) || [];
+  const top = hits.slice(0, limit);
+  const rows = top.length ? unwrap(await supabase.from("mentor_directory").select("id,full_name,institution,avatar_path,position,specialties,steam_areas,bio,education,experience,links").in("id", top.map((h) => h.id))) : [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const last = top[top.length - 1];
+  return { items: top.map((h) => byId.get(h.id)).filter(Boolean).map(mapMentor), nextCursor: hits.length > limit && last ? encodeSearchCursor(last.score, last.id) : null };
+}
+
 // Compatibilidade (Explorar STEAM): uma página grande, nunca a lista inteira.
 export async function loadCommunityFeed() {
   return (await loadFeedPage({ limit: FEED_MAX_LIMIT })).entries;
 }
 
 export async function loadMentorDirectory(search = "") {
+  if (search.trim().length >= 2) return (await searchMentorsPage({ q: search.trim(), limit: 100 })).items;
   const cached = await backendGet("/api/mentors");
   const rows = Array.isArray(cached) ? cached : unwrap(await supabase.from("mentor_directory").select("id,full_name,institution,avatar_path,position,specialties,steam_areas,bio,education,experience,links").order("full_name"));
   const needle = search.trim().toLowerCase();
@@ -155,7 +229,7 @@ export async function updateMentorProfileInDatabase(patch) {
     if (error) throw new Error(error.message);
   }
   if (patch.photo !== undefined) {
-    const path = `${userId}/avatar`;
+    const path = `${userId}/original-${Date.now()}`;
     if (patch.photo) {
       const blob = await (await fetch(patch.photo)).blob();
       const upload = await supabase.storage.from("withub-avatars").upload(path, blob, { upsert: true, contentType: blob.type });
@@ -163,7 +237,8 @@ export async function updateMentorProfileInDatabase(patch) {
       const { error } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", userId);
       if (error) throw new Error(error.message);
     } else {
-      await supabase.storage.from("withub-avatars").remove([path]);
+      const { data: files } = await supabase.storage.from("withub-avatars").list(userId, { limit: 100 });
+      if (files?.length) await supabase.storage.from("withub-avatars").remove(files.map((file) => `${userId}/${file.name}`));
       const { error } = await supabase.from("profiles").update({ avatar_path: null }).eq("id", userId);
       if (error) throw new Error(error.message);
     }
@@ -364,7 +439,7 @@ export async function loadProjectDetails(projectId) {
     supabase.from("project_team").select("project_id,mentor_id,mentor_name,status,role").eq("project_id", projectId),
     supabase.from("mentorships").select("id,project_id,mentor_id,status,initiator,role,invited_by,requested_at,accepted_at,started_at,ended_at").eq("project_id", projectId),
     supabase.from("project_history_feed").select("id,project_id,author_id,author_name,kind,occurred_at,summary,body,visibility,from_stage,to_stage").eq("project_id", projectId).order("occurred_at"),
-    supabase.from("project_meetings").select("id,project_id,organizer_id,starts_at,note,status,created_at").eq("project_id", projectId).order("starts_at"),
+    supabase.from("project_meetings").select("id,project_id,organizer_id,starts_at,note,status,created_at,join_url").eq("project_id", projectId).order("starts_at"),
     supabase.from("project_images").select("storage_path,sort_order").eq("project_id", projectId).order("sort_order"),
     supabase.from("project_likes").select("user_id").eq("project_id", projectId),
     supabase.from("project_reposts").select("user_id").eq("project_id", projectId),
@@ -394,8 +469,8 @@ export async function loadProjectDetails(projectId) {
     mapped.grants = Object.fromEntries(grants.map((grant) => [grant.mentor_id, ["edit"]]));
   }
   const files = mapped.perms.restricted
-    ? unwrap(await supabase.from("project_restricted_files").select("id,original_name,file_size_bytes,created_at").eq("project_id", projectId).order("created_at"))
-      .map((file) => ({ id: file.id, name: file.original_name, size: Number(file.file_size_bytes), uploadedAt: Date.parse(file.created_at) }))
+    ? unwrap(await supabase.from("project_restricted_files").select("id,original_name,file_size_bytes,created_at,scan_status").eq("project_id", projectId).order("created_at"))
+      .map((file) => ({ id: file.id, name: file.original_name, size: Number(file.file_size_bytes), uploadedAt: Date.parse(file.created_at), scanStatus: file.scan_status || "pending" }))
     : [];
   const myLink = (mentorships.data || []).find((item) => item.mentor_id === userId) || null;
   const owner = isOwner;
@@ -426,7 +501,7 @@ export async function loadProjectDetails(projectId) {
     canHistory: mentoring.canHistory,
     mentoring,
     history: (history.data || []).map((item) => ({ id: item.id, kind: item.kind, at: Date.parse(item.occurred_at), authorId: item.author_id, authorName: item.author_name || "Usuário", summary: item.summary, text: item.body || "", visibility: item.visibility, from: item.from_stage, to: item.to_stage })),
-    meetings: (meetings.data || []).map((item) => ({ id: item.id, projectId: item.project_id, organizerId: item.organizer_id, at: Date.parse(item.starts_at), note: item.note, status: item.status, organizerName: item.organizer_id === userId ? "Você" : "Mentor" })),
+    meetings: (meetings.data || []).map((item) => ({ id: item.id, projectId: item.project_id, organizerId: item.organizer_id, at: Date.parse(item.starts_at), note: item.note, status: item.status, joinUrl: item.join_url || "", organizerName: item.organizer_id === userId ? "Você" : "Mentor" })),
   };
 }
 
@@ -446,10 +521,18 @@ export async function addProjectComment(projectId, text) {
   if (error) throw new Error(error.message);
 }
 
+export const SCAN_MESSAGES = {
+  infected: "Arquivo bloqueado pelo antivírus.",
+  pending: "Arquivo em verificação de segurança. Tente de novo em alguns minutos.",
+  error: "Arquivo em verificação de segurança. Tente de novo em alguns minutos.",
+};
+
 export async function getRestrictedFileUrl(projectId, fileId) {
-  const fromApi = await backendGet(`/api/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}/download`);
-  if (fromApi?.url) return fromApi;
-  const file = unwrap(await supabase.from("project_restricted_files").select("storage_path,original_name").eq("project_id", projectId).eq("id", fileId).single());
+  const res = await backendRequest(`/api/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}/download`);
+  if (res?.ok && res.data?.url) return res.data;
+  if (res && !res.ok) throw new Error(res.data?.error || "Não foi possível baixar o arquivo.");
+  const file = unwrap(await supabase.from("project_restricted_files").select("storage_path,original_name,scan_status").eq("project_id", projectId).eq("id", fileId).single());
+  if (file.scan_status !== "clean") throw new Error(SCAN_MESSAGES[file.scan_status] || SCAN_MESSAGES.pending);
   const { data, error } = await supabase.storage.from("withub-project-files").createSignedUrl(file.storage_path, 120);
   if (error) throw new Error(error.message);
   return { name: file.original_name, url: data.signedUrl };
@@ -535,19 +618,43 @@ export async function loadConversations() {
   });
 }
 
-export async function loadConversationMessages(conversationId) {
-  const rows = unwrap(await supabase.from("messages").select("id,conversation_id,sender_id,kind,body,project_id,created_at").eq("conversation_id", conversationId).order("created_at"));
-  const [{ data: userData }, directory, projects] = await Promise.all([
-    supabase.auth.getUser(),
-    loadMentorDirectory(),
-    rows.some((row) => row.project_id) ? supabase.from("project_feed").select("id,title").in("id", rows.filter((row) => row.project_id).map((row) => row.project_id)) : Promise.resolve({ data: [], error: null }),
+export const MESSAGES_PAGE_SIZE = 50;
+
+// Converte linhas de messages no formato da tela, buscando nomes e títulos que faltam.
+export async function mapMessageRows(rows, cache = {}) {
+  const { data: userData } = await supabase.auth.getUser();
+  const me = userData.user?.id;
+  cache.people ||= new Map();
+  cache.projects ||= new Map();
+  const missingPeople = [...new Set(rows.map((r) => r.sender_id).filter((id) => id && id !== me && !cache.people.has(id)))];
+  const missingProjects = [...new Set(rows.map((r) => r.project_id).filter((id) => id && !cache.projects.has(id)))];
+  const [people, projects] = await Promise.all([
+    missingPeople.length ? supabase.from("mentor_directory").select("id,full_name").in("id", missingPeople) : Promise.resolve({ data: [] }),
+    missingProjects.length ? supabase.from("project_feed").select("id,title").in("id", missingProjects) : Promise.resolve({ data: [] }),
   ]);
-  if (projects.error) throw new Error(projects.error.message);
-  return rows.map((row) => {
-    const sender = directory.find((person) => person.id === row.sender_id);
-    const project = (projects.data || []).find((item) => item.id === row.project_id);
-    return { id: row.id, convId: row.conversation_id, senderId: row.sender_id, senderName: row.sender_id === userData.user?.id ? "Você" : sender?.name || "Mentor", mine: row.sender_id === userData.user?.id, kind: row.kind, body: row.body || row.project_id, at: Date.parse(row.created_at), project: project ? { id: project.id, title: project.title } : null };
-  });
+  for (const p of people.data || []) cache.people.set(p.id, p.full_name);
+  for (const p of projects.data || []) cache.projects.set(p.id, p.title);
+  return rows.map((row) => ({
+    id: row.id, convId: row.conversation_id, senderId: row.sender_id,
+    senderName: row.sender_id === me ? "Você" : cache.people.get(row.sender_id) || "Mentor",
+    mine: row.sender_id === me, kind: row.kind, body: row.body || row.project_id, at: Date.parse(row.created_at),
+    project: row.project_id && cache.projects.has(row.project_id) ? { id: row.project_id, title: cache.projects.get(row.project_id) } : null,
+  }));
+}
+
+// Página de mensagens (50 por vez), das mais antigas para as mais novas.
+// nextBefore aponta para mensagens ainda mais antigas (rolar para cima).
+export async function loadConversationMessages(conversationId, { before = null, cache = {} } = {}) {
+  const rows = unwrap(await supabase.rpc("list_messages", { p_conversation_id: conversationId, p_before: before, p_limit: MESSAGES_PAGE_SIZE })) || [];
+  const page = rows.slice(0, MESSAGES_PAGE_SIZE);
+  const oldest = page[page.length - 1];
+  const nextBefore = rows.length > MESSAGES_PAGE_SIZE && oldest ? `${oldest.created_at}|${oldest.id}` : null;
+  return { messages: (await mapMessageRows(page, cache)).reverse(), nextBefore };
+}
+
+// Total de mensagens não lidas (a RPC devolve só o número).
+export async function loadUnreadMessageCount() {
+  return Number(unwrap(await supabase.rpc("unread_count")) || 0);
 }
 
 export async function sendConversationMessage(conversationId, { kind, body }) {

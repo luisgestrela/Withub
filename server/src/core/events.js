@@ -13,6 +13,13 @@ export const EVENT_TYPES = [
   "meeting.scheduled",
   "comment.created",
   "message.sent",
+  // Fase 2
+  "media.image_uploaded",
+  "media.file_uploaded",
+  "media.avatar_uploaded",
+  "media.cleanup",
+  "meeting.reminder",
+  "digest.weekly",
 ];
 
 const id = z.string().min(1);
@@ -32,6 +39,13 @@ export const payloadSchemas = {
   "meeting.scheduled": z.object({ meetingId: uuid, organizerId: optionalUuid, startsAt: z.string() }),
   "comment.created": z.object({ commentId: uuid, authorId: uuid }),
   "message.sent": z.object({ messageId: uuid, conversationId: uuid, senderId: optionalUuid, kind: z.string() }),
+  // Fase 2 (migrations 20261203000400, 20261203000500 e 20261203000600)
+  "media.image_uploaded": z.object({ imageId: uuid, storagePath: z.string().min(1) }),
+  "media.file_uploaded": z.object({ fileId: uuid, storagePath: z.string().min(1) }),
+  "media.avatar_uploaded": z.object({ userId: uuid, storagePath: z.string().min(1) }),
+  "media.cleanup": z.object({}).passthrough(),
+  "meeting.reminder": z.object({ meetingId: uuid, window: z.enum(["24h", "1h"]), startsAt: z.string() }),
+  "digest.weekly": z.object({}).passthrough(),
 };
 
 export const eventSchema = z.object({

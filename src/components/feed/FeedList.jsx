@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, MessageSquare, Repeat2, X } from "lucide-react";
 import CategoryChip from "../ui/CategoryChip";
 import PostActions from "./PostActions";
+import { srcSetOf } from "./srcset";
 import Notice from "../ui/Notice";
 import { useApi } from "../../services/useApi";
 import { categories } from "../../data/projects";
@@ -140,7 +141,7 @@ export default function FeedList() {
               </div>
               <Link to={`/publicacao/${p.id}`} className="zoom mt-3 block">
                 {p.images[0]
-                  ? <img src={p.images[0]} alt={`Capa de ${p.title}`} loading="lazy" className="aspect-[2/1] w-full object-cover" />
+                  ? <img src={p.images[0]} srcSet={srcSetOf(p.imageVariants?.[0])} sizes="(max-width: 700px) 100vw, 672px" alt={`Capa de ${p.title}`} loading="lazy" decoding="async" className="aspect-[2/1] w-full object-cover" />
                   : <div className={`h-40 bg-navy`} />}
               </Link>
               <div className="space-y-3 p-4">

@@ -1,4 +1,5 @@
 import { getCurrentAccount, onAuthChange, signInWithEmail, signOut, signUpMentor, signUpStudent } from "./auth.js";
+import { backendRequest } from "./backend.js";
 import {
   addProjectComment, addRestrictedFilesToProject, createConversationInDatabase, createProjectInDatabase,
   getRestrictedFileUrl, loadCommunityFeed, loadFeedPage, loadConversationMessages, loadConversations,
@@ -7,6 +8,7 @@ import {
   loadProjectDetails, loadStudentSummary, loadUnpublishedProjects, removeRestrictedFileFromProject,
   runProjectRpc, sendConversationMessage, softDeleteProject, startDirectChatInDatabase,
   toggleProjectLike, toggleProjectRepost, updateMentorProfileInDatabase, updateProjectInDatabase,
+  loadUnreadMessageCount, searchProjectsPage, searchMentorsPage,
 } from "./database.js";
 
 export class ApiError extends Error {
@@ -95,6 +97,8 @@ export async function logout() {
 
 export const listFeed = () => loadCommunityFeed();
 export const listFeedPage = (options) => loadFeedPage(options);
+export const searchProjects = (options) => searchProjectsPage(options);
+export const searchMentors = (options) => searchMentorsPage(options);
 export const listMyProjects = () => loadMyProjects();
 export const myStats = async () => (await loadStudentSummary()).summary;
 export const myNotifications = () => loadMyNotifications();
@@ -111,6 +115,27 @@ export const updateProject = (id, patch) => updateProjectInDatabase(id, patch);
 export const deleteProject = (id) => softDeleteProject(id);
 export const getRestrictedFiles = async (id) => (await loadProjectDetails(id))?.files || [];
 export const downloadRestricted = (projectId, fileId) => getRestrictedFileUrl(projectId, fileId);
+
+// Convite .ics da reunião: gerado pelo backend; sem ele, montado aqui com os mesmos campos.
+export async function downloadMeetingInvite(meeting) {
+  const res = await backendRequest(`/api/v1/meetings/${encodeURIComponent(meeting.id)}/ics`, { raw: true });
+  if (res && !res.ok) throw new ApiError(res.status, res.data?.error || "Não foi possível gerar o convite.");
+  let blob = res?.ok ? res.data : null;
+  if (!blob) {
+    const stamp = (t) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const escape = (text) => String(text || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
+    blob = new Blob([[
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:withub/meetings", "BEGIN:VEVENT",
+      `UID:${meeting.id}@withub`, `DTSTAMP:${stamp(Date.now())}`, `DTSTART:${stamp(meeting.at)}`, `DTEND:${stamp(meeting.at + 3600000)}`,
+      "SUMMARY:Mentoria WitHub", `DESCRIPTION:${escape([meeting.note && `Pauta: ${meeting.note}`, meeting.joinUrl && `Sala: ${meeting.joinUrl}`].filter(Boolean).join("\n"))}`,
+      meeting.joinUrl ? `LOCATION:${escape(meeting.joinUrl)}` : null, "END:VEVENT", "END:VCALENDAR",
+    ].filter(Boolean).join("\r\n")], { type: "text/calendar" });
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `mentoria-${meeting.id}.ics`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export const addRestrictedFiles = (id, files) => addRestrictedFilesToProject(id, files);
 export const removeRestrictedFile = (id, fileId) => removeRestrictedFileFromProject(id, fileId);
 export const setEditGrant = (id, mentorId, allowed) => runProjectRpc("set_project_edit_grant", { p_project_id: id, p_mentor_id: mentorId, p_allowed: allowed });
@@ -151,8 +176,8 @@ export const mentorIndicators = () => loadMentorIndicatorsFromDatabase();
 export const exploreProjects = () => loadUnpublishedProjects();
 export const recommendProjects = () => loadUnpublishedProjects();
 export const listConversations = () => loadConversations();
-export const unreadTotal = async () => (await loadConversations()).reduce((sum, item) => sum + item.unread, 0);
-export const getMessages = (id) => loadConversationMessages(id);
+export const unreadTotal = () => loadUnreadMessageCount();
+export const getMessages = (id, options) => loadConversationMessages(id, options);
 export const sendMessage = (id, message) => sendConversationMessage(id, message);
 export const markRead = (id) => runProjectRpc("mark_conversation_read", { p_conversation_id: id });
 export const createConversation = (conversation) => createConversationInDatabase(conversation);

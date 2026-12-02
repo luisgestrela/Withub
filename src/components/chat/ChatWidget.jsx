@@ -4,13 +4,20 @@ import { MessageSquare, X } from "lucide-react";
 import ChatPanel from "./ChatPanel";
 import { useApi } from "../../services/useApi";
 import { unreadTotal } from "../../services/api";
+import { subscribeToNewMessages } from "../../services/chat.js";
 
 export default function ChatWidget() {
   const { user } = useApi();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const { pathname } = useLocation();
-  useEffect(() => { unreadTotal().then(setUnread).catch(() => setUnread(0)); }, [user.id]);
+  // Contador de não lidas: uma RPC que devolve só o número, atualizada a cada mensagem nova.
+  useEffect(() => {
+    if (user.role !== "mentor") return undefined;
+    const refresh = () => unreadTotal().then(setUnread).catch(() => setUnread(0));
+    refresh();
+    return subscribeToNewMessages(refresh);
+  }, [user.id, user.role]);
   if (user.role !== "mentor" || pathname.startsWith("/mentor/chat")) return null;
   return (
     <div className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw_-_2rem)] flex flex-col items-end gap-3">

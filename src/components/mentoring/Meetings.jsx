@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Calendar } from "lucide-react";
+import { Calendar, CalendarPlus, Video } from "lucide-react";
 import * as api from "../../services/api";
 import { fmtDateTime } from "./stages";
 
@@ -20,6 +20,12 @@ export default function Meetings({ post, mentoring, meetings = [], act }) {
               <p className="text-xs text-muted">Organizado por {m.organizerName}{m.note ? ` · ${m.note}` : ""}</p>
             </div>
             <span className="rounded-full bg-cloud px-2 py-0.5 text-[11px] font-medium text-ink">{STATUS[m.status]}</span>
+            {m.status === "scheduled" && m.joinUrl && (
+              <a href={m.joinUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm" aria-label={`Entrar na sala da reunião de ${fmtDateTime(m.at)} (abre em nova aba)`}><Video className="h-4 w-4" aria-hidden="true" /> Entrar na sala</a>
+            )}
+            {m.status === "scheduled" && (
+              <button type="button" onClick={() => act(() => api.downloadMeetingInvite(m))} className="btn-secondary btn-sm" aria-label={`Baixar convite da reunião de ${fmtDateTime(m.at)}`}><CalendarPlus className="h-4 w-4" aria-hidden="true" /> Convite (.ics)</button>
+            )}
             {mentoring.canReview && m.status === "scheduled" && (
               <>
                 <button onClick={() => act(() => api.setMeetingStatus(m.id, "done"), "Encontro marcado como realizado.")} className="btn-secondary btn-sm">Concluir</button>

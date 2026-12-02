@@ -7,6 +7,7 @@ import Avatar from "../../components/ui/Avatar";
 import Notice from "../../components/ui/Notice";
 import { useApi } from "../../services/useApi";
 import { listMentors, startDirectChat } from "../../services/api";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.js";
 
 export default function MentorNetwork() {
   const { user } = useApi();
@@ -14,7 +15,8 @@ export default function MentorNetwork() {
   const [q, setQ] = useState("");
   const [notice, setNotice] = useState(null);
   const [mentors, setMentors] = useState([]);
-  useEffect(() => { let active = true; listMentors(q).then((rows) => { if (active) setMentors(rows.filter((m) => m.id !== user.id)); }).catch((error) => setNotice({ type: "err", text: error.message })); return () => { active = false; }; }, [q, user.id]);
+  const term = useDebouncedValue(q.trim(), 300);
+  useEffect(() => { let active = true; listMentors(term).then((rows) => { if (active) setMentors(rows.filter((m) => m.id !== user.id)); }).catch((error) => setNotice({ type: "err", text: error.message })); return () => { active = false; }; }, [term, user.id]);
   const chat = (id) => startDirectChat(id).then((conversationId) => navigate(`/mentor/chat/${conversationId}`)).catch((e) => setNotice({ type: "err", text: e.message }));
   return (
     <AppShell nav={mentorNavFor(user.id)} user={user} subtitle="Mentor">

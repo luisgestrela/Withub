@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, Calendar, CircleCheck, ClipboardCheck, FileText, MessageCircle, MessageSquare, Repeat2 } from "lucide-react";
+import { Bell, Calendar, CircleCheck, ClipboardCheck, FileText, MessageCircle, MessageSquare, Repeat2, Settings } from "lucide-react";
 import { AppShell } from "../../components/layout/AppShell";
 import { mentorNavFor, studentNav } from "../../components/layout/navs";
 import { useApi } from "../../services/useApi";
@@ -18,7 +18,10 @@ export default function Notifications() {
     <AppShell nav={mentor ? mentorNavFor(user.id) : studentNav} user={user} subtitle={mentor ? "Mentor" : "Estudante"}>
       <div className="page-head">
         <div><h1 className="page-title">Notificações</h1><p className="page-sub">{unread ? `${unread} não lidas` : "Tudo em dia."}</p></div>
-        <button onClick={() => markNotificationsRead(items.filter((i) => !i.read).map((i) => i.id)).then(() => myNotifications().then(setItems))} disabled={!unread} className="btn-secondary btn-sm">Marcar todas como lidas</button>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`${mentor ? "/mentor" : "/aluno"}/notificacoes/preferencias`} className="btn-secondary btn-sm"><Settings className="h-4 w-4" aria-hidden="true" /> Preferências</Link>
+          <button onClick={() => markNotificationsRead(items.filter((i) => !i.read).map((i) => i.id)).then(() => myNotifications().then(setItems))} disabled={!unread} className="btn-secondary btn-sm">Marcar todas como lidas</button>
+        </div>
       </div>
       {items.length === 0 ? (
         <p className="card p-10 text-center text-sm text-muted">{mentor ? "Solicitações, mensagens e atualizações dos projetos acompanhados aparecerão aqui." : "Quando alguém comentar, repostar ou o mentor avaliar seus projetos, você verá aqui."}</p>

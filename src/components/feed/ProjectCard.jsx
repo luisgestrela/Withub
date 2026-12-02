@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ShieldCheck, Users } from "lucide-react";
 import CategoryChip from "../ui/CategoryChip";
+import { srcSetOf } from "./srcset";
 
 export default function ProjectCard({ project }) {
   return (
@@ -9,7 +10,7 @@ export default function ProjectCard({ project }) {
       className="lift group flex flex-col overflow-hidden card hover:border-line"
     >
       <div className={`zoom relative h-40 bg-navy`}>
-        {project.mediaImg?.[0] && <img src={project.mediaImg[0]} alt={`Capa de ${project.title}`} className="absolute inset-0 h-full w-full object-cover" />}
+        {(project.images?.[0] || project.mediaImg?.[0]) && <img src={project.images?.[0] || project.mediaImg[0]} srcSet={srcSetOf(project.imageVariants?.[0])} sizes="(max-width: 640px) 100vw, 400px" alt={`Capa de ${project.title}`} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
         <div className="absolute right-3 top-3">
           <CategoryChip id={project.category} />
         </div>

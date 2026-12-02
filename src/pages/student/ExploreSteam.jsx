@@ -4,17 +4,28 @@ import { studentNav } from "../../components/layout/navs";
 import ProjectCard from "../../components/feed/ProjectCard";
 import { categories } from "../../data/projects";
 import { useApi } from "../../services/useApi";
-import { listFeed } from "../../services/api";
+import { listFeed, searchProjects } from "../../services/api";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.js";
 
 export default function ExploreSteam() {
   const { user } = useApi();
   const [cat, setCat] = useState(null);
   const [q, setQ] = useState("");
   const [projects, setProjects] = useState([]);
-  useEffect(() => { let active = true; listFeed().then((rows) => { if (active) setProjects(rows.map((row) => row.post)); }).catch(() => { if (active) setProjects([]); }); return () => { active = false; }; }, [user.id]);
-  const list = projects.filter((p) => p.visibility === "public"
-    && (!cat || p.category === cat)
-    && (`${p.title} ${(p.tech || []).join(" ")} ${p.institution}`.toLowerCase().includes(q.trim().toLowerCase())))
+  const term = useDebouncedValue(q.trim(), 300);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = term.length >= 2
+      ? searchProjects({ q: term, category: cat, limit: 60 }).then((page) => page.entries)
+      : listFeed();
+    Promise.resolve().then(() => { if (active) setSearching(term.length >= 2); });
+    load.then((rows) => { if (active) { setProjects(rows.map((row) => row.post)); setSearching(false); } })
+      .catch(() => { if (active) { setProjects([]); setSearching(false); } });
+    return () => { active = false; };
+  }, [user.id, term, cat]);
+  // A busca já vem filtrada pelo servidor; sem texto, filtra a área STEAM na lista do feed.
+  const list = projects.filter((p) => term.length >= 2 || ((p.visibility === "public") && (!cat || p.category === cat)))
     .map((p) => ({ ...p, stack: p.tech || [], team: p.mentors || [], status: p.stage }));
   return (
     <AppShell nav={studentNav} user={user} subtitle="Estudante">
@@ -31,7 +42,8 @@ export default function ExploreSteam() {
           ))}
         </div>
       </div>
-      {list.length === 0 ? <p className="card p-8 text-center text-sm text-muted">Nenhum projeto encontrado.</p>
+      {searching && <p className="mb-3 text-xs text-muted" role="status">Buscando…</p>}
+      {list.length === 0 ? <p className="card p-8 text-center text-sm text-muted">{term.length >= 2 ? `Nenhum projeto encontrado para “${term}”.` : "Nenhum projeto encontrado."}</p>
         : <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{list.map((p) => <ProjectCard key={p.id} project={p} />)}</div>}
     </AppShell>
   );

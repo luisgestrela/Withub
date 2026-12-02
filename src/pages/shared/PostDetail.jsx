@@ -140,7 +140,9 @@ export default function PostDetail() {
                     <FileText className="h-4 w-4 shrink-0 text-muted" />
                     <span className="min-w-0 flex-1 truncate text-sm text-ink">{f.name}</span>
                     <span className="text-xs text-muted">{kb(f.size)}</span>
-                    <button onClick={() => onDownload(f)} aria-label={`Baixar ${f.name}`} className="rounded p-1 text-muted hover:text-blue"><Download className="h-4 w-4" /></button>
+                    {f.scanStatus === "infected" && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">Bloqueado pelo antivírus</span>}
+                    {(f.scanStatus === "pending" || f.scanStatus === "error") && <span className="rounded-full bg-draft-bg px-2 py-0.5 text-[11px] font-medium text-draft">Em verificação</span>}
+                    <button onClick={() => onDownload(f)} disabled={f.scanStatus !== "clean"} aria-label={`Baixar ${f.name}`} title={f.scanStatus === "clean" ? undefined : "Disponível depois da verificação de segurança"} className="rounded p-1 text-muted hover:text-blue disabled:cursor-not-allowed disabled:opacity-40"><Download className="h-4 w-4" /></button>
                     {perms.owner && <button onClick={() => window.confirm(`Remover "${f.name}"?`) && act(() => api.removeRestrictedFile(id, f.id), "Arquivo removido.")} aria-label={`Remover ${f.name}`} className="rounded p-1 text-muted hover:text-red-600"><Trash2 className="h-4 w-4" /></button>}
                   </li>
                 ))}

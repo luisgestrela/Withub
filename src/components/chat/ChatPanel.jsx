@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Send, Smile, Plus, Lock, FolderGit2 } from "lucide-react";
 import Notice from "../ui/Notice";
@@ -6,6 +6,8 @@ import Avatar from "../ui/Avatar";
 import { useApi } from "../../services/useApi";
 import * as api from "../../services/api";
 import { loadMentorDirectory } from "../../services/database.js";
+import { subscribeToConversation } from "../../services/chat.js";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue.js";
 
 const hhmm = (t) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const preview = (m) => (m.kind === "project" ? "Projeto compartilhado" : m.body);
@@ -21,26 +23,98 @@ export default function ChatPanel({ className = "h-[calc(100dvh_-_13rem)] min-h-
   const [notice, setNotice] = useState(null);
   const [convs, setConvs] = useState([]);
   const [msgs, setMsgs] = useState([]);
+  const [olderCursor, setOlderCursor] = useState(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [typingName, setTypingName] = useState("");
+  const [online, setOnline] = useState([]);
   const [others, setOthers] = useState([]);
   const endRef = useRef(null);
+  const listRef = useRef(null);
+  const live = useRef(null); // assinatura em tempo real da conversa aberta
+  const nameCache = useRef({}); // nomes e títulos já carregados
+  const keepScroll = useRef(null); // altura antes de carregar mensagens antigas
+  const debouncedQ = useDebouncedValue(form.q, 300);
 
   const allowed = user.role === "mentor";
   const current = convs.find((c) => c.id === active);
+  const currentId = current?.id;
   const act = async (fn) => { try { return await fn(); } catch (e) { setNotice({ type: "err", text: e.message }); } };
+
+  // Junta mensagens sem duplicar (a mesma pode chegar pelo tempo real e pela recarga).
+  const merge = (prev, incoming) => {
+    const seen = new Set(prev.map((m) => m.id));
+    return [...prev, ...incoming.filter((m) => !seen.has(m.id))].sort((a, b) => a.at - b.at);
+  };
 
   useEffect(() => {
     if (!allowed) return;
     api.listConversations().then(setConvs).catch((error) => setNotice({ type: "err", text: error.message }));
   }, [allowed, user.id]);
+
+  // Abre a conversa: últimas 50 mensagens + assinatura em tempo real.
   useEffect(() => {
-    if (!allowed || !current) return;
-    api.getMessages(current.id).then(setMsgs).catch((error) => setNotice({ type: "err", text: error.message }));
-  }, [allowed, current]);
+    if (!allowed || !currentId) return undefined;
+    let activeConv = true;
+    api.getMessages(currentId, { cache: nameCache.current }).then(({ messages, nextBefore }) => {
+      if (!activeConv) return;
+      setMsgs(messages);
+      setOlderCursor(nextBefore);
+    }).catch((error) => setNotice({ type: "err", text: error.message }));
+    let typingTimer = null;
+    live.current = subscribeToConversation(currentId, {
+      userId: user.id, userName: user.name, cache: nameCache.current,
+      onMessage: (message) => {
+        setMsgs((prev) => merge(prev, [message]));
+        if (!message.mine) api.markRead(currentId).catch(() => {});
+        api.listConversations().then((rows) => { if (activeConv) setConvs(rows); }).catch(() => {});
+      },
+      onTyping: ({ name }) => {
+        setTypingName(name || "Alguém");
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => setTypingName(""), 3000);
+      },
+      onPresence: setOnline,
+    });
+    return () => {
+      activeConv = false;
+      clearTimeout(typingTimer);
+      live.current?.unsubscribe();
+      live.current = null;
+      setTypingName("");
+      setOnline([]);
+    };
+  }, [allowed, currentId, user.id, user.name]);
+
   useEffect(() => {
     if (allowed && current?.unread > 0) api.markRead(current.id).then(() => api.listConversations().then(setConvs)).catch((error) => setNotice({ type: "err", text: error.message }));
   }, [allowed, current?.id, current?.unread]);
-  useEffect(() => { if (allowed) loadMentorDirectory(form.q).then(setOthers).catch((error) => setNotice({ type: "err", text: error.message })); }, [allowed, form.q]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [msgs.length, active]);
+  useEffect(() => { if (allowed) loadMentorDirectory(debouncedQ).then(setOthers).catch((error) => setNotice({ type: "err", text: error.message })); }, [allowed, debouncedQ]);
+
+  // Rolagem: ao carregar mensagens antigas, mantém a posição; nas novas, vai para o fim.
+  useLayoutEffect(() => {
+    const box = listRef.current;
+    if (box && keepScroll.current != null) {
+      box.scrollTop = box.scrollHeight - keepScroll.current;
+      keepScroll.current = null;
+      return;
+    }
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [msgs, active]);
+
+  const loadOlder = async () => {
+    if (!currentId || !olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const { messages, nextBefore } = await api.getMessages(currentId, { before: olderCursor, cache: nameCache.current });
+      keepScroll.current = listRef.current ? listRef.current.scrollHeight - listRef.current.scrollTop : null;
+      setMsgs((prev) => merge(messages, prev));
+      setOlderCursor(nextBefore);
+    } catch (error) {
+      setNotice({ type: "err", text: error.message });
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   useEffect(() => { queueMicrotask(() => setActive(null)); }, [user.id]);
   useEffect(() => { if (initialId) queueMicrotask(() => setActive(initialId)); }, [initialId]);
 
@@ -57,7 +131,15 @@ export default function ChatPanel({ className = "h-[calc(100dvh_-_13rem)] min-h-
   }
   const otherMentors = others.filter((m) => m.id !== user.id);
   const missing = !!initialId && active === initialId && !current;
-  const send = (kind, body) => act(async () => { await api.sendMessage(current.id, { kind, body }); if (kind === "text") setText(""); setStickers(false); setMsgs(await api.getMessages(current.id)); setConvs(await api.listConversations()); });
+  const send = (kind, body) => act(async () => {
+    await api.sendMessage(current.id, { kind, body });
+    if (kind === "text") setText("");
+    setStickers(false);
+    // O tempo real entrega a mensagem; esta recarga cobre o caso de o Realtime estar fora.
+    const { messages } = await api.getMessages(current.id, { cache: nameCache.current });
+    setMsgs((prev) => merge(prev, messages));
+    setConvs(await api.listConversations());
+  });
   const create = async () => {
     const id = await act(() => api.createConversation({ type: form.type, name: form.name, memberIds: form.ids }));
     if (!id) return;
@@ -121,10 +203,19 @@ export default function ChatPanel({ className = "h-[calc(100dvh_-_13rem)] min-h-
                 <Avatar person={current.peer || groupPerson(current.title)} size="sm" />
                 <div className="min-w-0">
                   {current.peer ? <Link to={`/mentores/${current.peer.id}`} className="block truncate text-sm font-bold text-ink hover:text-blue">{current.title}</Link> : <p className="truncate text-sm font-bold text-ink">{current.title}</p>}
-                  <p className="truncate text-xs text-muted">{current.peer ? current.peer.specialties.slice(0, 3).join(", ") || current.peer.position : current.members.join(", ")}</p>
+                  <p className="truncate text-xs text-muted" aria-live="polite">
+                    {typingName ? `${typingName} está digitando…`
+                      : online.length > 0 ? (current.peer ? "Online agora" : `${online.length} online agora`)
+                      : current.peer ? current.peer.specialties.slice(0, 3).join(", ") || current.peer.position : current.members.join(", ")}
+                  </p>
                 </div>
               </div>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-cloud p-4">
+              <div ref={listRef} onScroll={(e) => { if (e.currentTarget.scrollTop < 40) loadOlder(); }} className="flex-1 space-y-3 overflow-y-auto bg-cloud p-4">
+                {olderCursor && (
+                  <p className="text-center">
+                    <button type="button" onClick={loadOlder} disabled={loadingOlder} className="btn-secondary btn-sm">{loadingOlder ? "Carregando…" : "Carregar mensagens anteriores"}</button>
+                  </p>
+                )}
                 {msgs.length === 0 && <p className="text-center text-sm text-muted">Nenhuma mensagem ainda. Envie a primeira.</p>}
                 {msgs.map((m) => (
                   <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
@@ -148,7 +239,7 @@ export default function ChatPanel({ className = "h-[calc(100dvh_-_13rem)] min-h-
               )}
               <div className="flex items-center gap-2 border-t border-line-soft p-3">
                 <button onClick={() => setStickers((v) => !v)} aria-label="Figurinhas" className={`rounded-md p-2 ${stickers ? "bg-blue-50 text-blue" : "text-muted hover:bg-cloud"}`}><Smile className="h-5 w-5" /></button>
-                <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send("text", text)} maxLength={2000} placeholder="Escreva uma mensagem…" aria-label="Mensagem" className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm" />
+                <input value={text} onChange={(e) => { setText(e.target.value); live.current?.typing(); }} onKeyDown={(e) => e.key === "Enter" && send("text", text)} maxLength={2000} placeholder="Escreva uma mensagem…" aria-label="Mensagem" className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm" />
                 <button onClick={() => send("text", text)} aria-label="Enviar" className="rounded-md bg-navy p-2.5 text-white"><Send className="h-4 w-4" /></button>
               </div>
             </>

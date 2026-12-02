@@ -34,7 +34,7 @@ async function loadPublicFeed() {
   return { rows, teams: unwrap(teams), images, likes: unwrap(likes), reposts: unwrap(reposts) };
 }
 
-export function legacyRouter() {
+export function legacyRouter({ userDbFor = forUser, db = admin } = {}) {
   const router = Router();
 
   router.get("/feed", asyncRoute(async (req, res) => {
@@ -52,15 +52,17 @@ export function legacyRouter() {
   }));
 
   // Download de arquivo restrito: a permissão é checada com o JWT do usuário (RLS);
-  // só depois a chave administrativa assina a URL.
+  // só depois a chave administrativa assina a URL, e só para arquivo escaneado e limpo.
   router.get("/projects/:projectId/files/:fileId/download", asyncRoute(async (req, res) => {
     const { projectId, fileId } = req.params;
-    const asUser = forUser(req.user.token);
+    const asUser = userDbFor(req.user.token);
     const { data: file, error } = await asUser.from("project_restricted_files")
-      .select("storage_path,original_name").eq("project_id", projectId).eq("id", fileId).maybeSingle();
+      .select("storage_path,original_name,scan_status").eq("project_id", projectId).eq("id", fileId).maybeSingle();
     if (error) throw new Error(error.message);
     if (!file) return res.status(404).json({ error: "Arquivo não encontrado ou sem permissão." });
-    const { data, error: signError } = await admin.storage.from("withub-project-files").createSignedUrl(file.storage_path, 120);
+    if (file.scan_status === "infected") return res.status(403).json({ error: "Arquivo bloqueado pelo antivírus." });
+    if (file.scan_status !== "clean") return res.status(423).json({ error: "Arquivo em verificação de segurança. Tente de novo em alguns minutos." });
+    const { data, error: signError } = await db.storage.from("withub-project-files").createSignedUrl(file.storage_path, 120);
     if (signError) throw new Error(signError.message);
     res.set("Cache-Control", "no-store");
     res.json({ name: file.original_name, url: data.signedUrl });
