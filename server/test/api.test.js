@@ -28,14 +28,22 @@ const token = (claims = {}) => new SignJWT({ email: "a@b.c", ...claims })
   .setProtectedHeader({ alg: "ES256", kid: "k1" }).setSubject("user-1")
   .setIssuer(`${SUPA}/auth/v1`).setAudience("authenticated").setExpirationTime("5m").sign(privateKey);
 
-test("/health responde sem login", async () => {
-  const res = await fetch(`${base}/health`);
+test("/health/live responde sem login", async () => {
+  const res = await fetch(`${base}/health/live`);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).ok, true);
 });
 
+test("/health avisa quando banco e fila não respondem", async () => {
+  const res = await fetch(`${base}/health`);
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.checks.database, false);
+});
+
 test("rotas /api exigem token", async () => {
-  for (const path of ["/api/feed", "/api/mentors", "/api/projects/p/files/f/download"])
+  for (const path of ["/api/feed", "/api/mentors", "/api/projects/p/files/f/download", "/api/v1/feed"])
     assert.equal((await fetch(base + path)).status, 401, path);
 });
 
@@ -56,8 +64,8 @@ test("token válido passa da autenticação (falha depois, no Supabase fake)", a
 });
 
 test("CORS só libera origens permitidas", async () => {
-  const ok = await fetch(`${base}/health`, { headers: { Origin: "https://withub.onrender.com" } });
+  const ok = await fetch(`${base}/health/live`, { headers: { Origin: "https://withub.onrender.com" } });
   assert.equal(ok.headers.get("access-control-allow-origin"), "https://withub.onrender.com");
-  const no = await fetch(`${base}/health`, { headers: { Origin: "https://malicioso.com" } });
+  const no = await fetch(`${base}/health/live`, { headers: { Origin: "https://malicioso.com" } });
   assert.equal(no.headers.get("access-control-allow-origin"), null);
 });

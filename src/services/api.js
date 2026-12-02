@@ -1,7 +1,7 @@
 import { getCurrentAccount, onAuthChange, signInWithEmail, signOut, signUpMentor, signUpStudent } from "./auth.js";
 import {
   addProjectComment, addRestrictedFilesToProject, createConversationInDatabase, createProjectInDatabase,
-  getRestrictedFileUrl, loadCommunityFeed, loadConversationMessages, loadConversations,
+  getRestrictedFileUrl, loadCommunityFeed, loadFeedPage, loadConversationMessages, loadConversations,
   loadMentorDashboardFromDatabase, loadMentorDirectory, loadMentorIndicatorsFromDatabase,
   loadMentorProfile, loadMentorProjectsFromDatabase, loadMyNotifications, loadMyProjects,
   loadProjectDetails, loadStudentSummary, loadUnpublishedProjects, removeRestrictedFileFromProject,
@@ -94,6 +94,7 @@ export async function logout() {
 }
 
 export const listFeed = () => loadCommunityFeed();
+export const listFeedPage = (options) => loadFeedPage(options);
 export const listMyProjects = () => loadMyProjects();
 export const myStats = async () => (await loadStudentSummary()).summary;
 export const myNotifications = () => loadMyNotifications();

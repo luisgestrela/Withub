@@ -1,0 +1,38 @@
+const required = (name) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Variável de ambiente ausente: ${name}`);
+  return value;
+};
+const number = (name, fallback) => Number(process.env[name]) || fallback;
+
+const supabaseUrl = required("SUPABASE_URL").replace(/\/$/, "");
+
+export const config = {
+  port: Number(process.env.PORT) || 3000,
+  env: process.env.NODE_ENV || "development",
+  supabaseUrl,
+  publishableKey: required("SUPABASE_PUBLISHABLE_KEY"),
+  secretKey: required("SUPABASE_SECRET_KEY"),
+  jwksUrl: process.env.SUPABASE_JWKS_URL || `${supabaseUrl}/auth/v1/.well-known/jwks.json`,
+  allowedOrigins: (process.env.ALLOWED_ORIGINS || "http://localhost:5173")
+    .split(",").map((origin) => origin.trim().replace(/\/$/, "")).filter(Boolean),
+
+  // Cache: sem REDIS_URL usa memória (dev); com REDIS_URL usa Redis (Upstash).
+  redisUrl: process.env.REDIS_URL || "",
+  feedTtlMs: number("FEED_CACHE_TTL_MS", 30_000),
+  mentorsTtlMs: number("MENTORS_CACHE_TTL_MS", 60_000),
+
+  // Limites de requisição por minuto.
+  rateLimitIp: number("RATE_LIMIT_IP_PER_MIN", 120),
+  rateLimitUser: number("RATE_LIMIT_USER_PER_MIN", 300),
+
+  // Observabilidade. O Render informa o commit do deploy em RENDER_GIT_COMMIT.
+  sentryDsn: process.env.SENTRY_DSN || "",
+  release: process.env.SENTRY_RELEASE || process.env.RENDER_GIT_COMMIT || "dev",
+  logLevel: process.env.LOG_LEVEL || (process.env.NODE_ENV === "test" ? "silent" : "info"),
+
+  // Worker da fila de eventos.
+  runWorker: process.env.RUN_WORKER === "true",
+  workerBatchSize: number("WORKER_BATCH_SIZE", 10),
+  workerIdleMs: number("WORKER_IDLE_MS", 5_000),
+};
