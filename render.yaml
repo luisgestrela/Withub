@@ -22,14 +22,15 @@ services:
         value: 22
       - key: NODE_ENV
         value: production
+      # URL, publishable key e JWKS são públicos por design (podem ficar no repositório).
       - key: SUPABASE_URL
-        sync: false
+        value: https://hjkxgjtazrpifeznjboo.supabase.co
       - key: SUPABASE_PUBLISHABLE_KEY
-        sync: false
-      - key: SUPABASE_SECRET_KEY # nunca vai para o frontend
+        value: sb_publishable_GUUrH_OrRpsoj3pmc5UUTA_V0X6ij8-
+      - key: SUPABASE_SECRET_KEY # nunca vai para o frontend nem para o repositório: só no painel do Render
         sync: false
       - key: SUPABASE_JWKS_URL
-        sync: false
+        value: https://hjkxgjtazrpifeznjboo.supabase.co/auth/v1/.well-known/jwks.json
       - key: ALLOWED_ORIGINS # URL do frontend, ex.: https://withub-web.onrender.com
         sync: false
       - key: REDIS_URL # Upstash (rediss://...); vazio = cache em memória
@@ -78,9 +79,9 @@ services:
       - key: NODE_VERSION
         value: 22
       - key: VITE_SUPABASE_URL
-        sync: false
+        value: https://hjkxgjtazrpifeznjboo.supabase.co
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
-        sync: false
+        value: sb_publishable_GUUrH_OrRpsoj3pmc5UUTA_V0X6ij8-
       - key: VITE_API_URL # URL do backend, ex.: https://withub-api.onrender.com
         sync: false
       - key: VITE_SENTRY_DSN
