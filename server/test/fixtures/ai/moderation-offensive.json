@@ -1,0 +1,7 @@
+{
+  "_comment": "Resposta gravada de beta.messages.parse (claude-haiku-5-5) para um comentário ofensivo de teste.",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "end_turn",
+  "parsed_output": { "allowed": false, "category": "ofensivo", "reason": "Insulto dirigido ao autor do projeto." },
+  "usage": { "input_tokens": 412, "output_tokens": 31 }
+}

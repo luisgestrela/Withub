@@ -1,0 +1,7 @@
+{
+  "_comment": "Resposta gravada para uma mensagem de grupo com telefone de uma estudante.",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "end_turn",
+  "parsed_output": { "allowed": false, "category": "dados_pessoais", "reason": "Expõe o telefone de uma estudante." },
+  "usage": { "input_tokens": 405, "output_tokens": 27 }
+}

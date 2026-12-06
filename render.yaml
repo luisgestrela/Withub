@@ -1,0 +1,138 @@
+# Blueprint do Render: cria o backend (web service) e o frontend (static site).
+# Em Render → New → Blueprint, aponte para este repositório.
+#
+# Worker da fila (withub-worker): o plano free do Render não tem background worker
+# gratuito, então o worker roda dentro do withub-api com RUN_WORKER=true.
+# Em um plano pago, troque para o serviço comentado no fim deste arquivo e use
+# RUN_WORKER=false no withub-api.
+services:
+  # ── Backend (API Gateway Express) ────────────────────────────────────
+  - type: web
+    name: withub-api
+    runtime: node
+    rootDir: server
+    plan: free
+    region: oregon
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health/live # leve; GET /health checa banco e fila
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      # URL, publishable key e JWKS são públicos por design (podem ficar no repositório).
+      - key: SUPABASE_URL
+        value: https://hjkxgjtazrpifeznjboo.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_GUUrH_OrRpsoj3pmc5UUTA_V0X6ij8-
+      - key: SUPABASE_SECRET_KEY # nunca vai para o frontend nem para o repositório: só no painel do Render
+        sync: false
+      - key: SUPABASE_JWKS_URL
+        value: https://hjkxgjtazrpifeznjboo.supabase.co/auth/v1/.well-known/jwks.json
+      - key: ALLOWED_ORIGINS # URL do frontend, ex.: https://withub-web.onrender.com
+        sync: false
+      - key: REDIS_URL # Upstash (rediss://...); vazio = cache em memória
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: RUN_WORKER
+        value: "true"
+      # Fase 2
+      - key: PUBLIC_APP_URL # URL do frontend, usada nos links de e-mail e push
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM # ex.: "WitHub <nao-responda@seu-dominio>"
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: CLAMAV_HOST # clamd em serviço à parte (não cabe no plano free); vazio = arquivos bloqueados
+        sync: false
+      - key: MEDIA_CLEANUP_DRY_RUN
+        value: "true"
+      # Fase 3A (PDF com @react-pdf/renderer dentro da API: sem serviço withub-renderer)
+      - key: CREDENTIAL_SIGNING_KEY # Ed25519, gerada por server/scripts/generate-credential-key.js
+        sync: false
+      - key: AI_PROVIDER
+        value: anthropic
+      - key: AI_MODEL
+        value: claude-opus-5-5
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_DAILY_LIMIT
+        value: "5"
+      - key: GITHUB_TOKEN # opcional, do servidor
+        sync: false
+      # Fase 3B (matching, moderação e indicadores: módulos da mesma API, sem serviço novo)
+      - key: AI_EMBEDDING_MODEL
+        value: voyage-3.5
+      - key: AI_EMBEDDING_API_KEY # Voyage AI; vazio = matching desligado
+        sync: false
+      - key: MATCHING_MAX_ACTIVE
+        value: "5"
+      - key: AI_MODERATION_MODEL
+        value: claude-haiku-5-5
+
+  # ── Frontend (React/Vite estático, servido pela CDN do Render) ───────
+  - type: web
+    name: withub-web
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: VITE_SUPABASE_URL
+        value: https://hjkxgjtazrpifeznjboo.supabase.co
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_GUUrH_OrRpsoj3pmc5UUTA_V0X6ij8-
+      - key: VITE_API_URL # URL do backend, ex.: https://withub-api.onrender.com
+        sync: false
+      - key: VITE_SENTRY_DSN
+        sync: false
+      - key: VITE_VAPID_PUBLIC_KEY
+        sync: false
+      - key: VITE_POSTHOG_KEY # chave pública do projeto PostHog; vazio = sem analytics
+        sync: false
+      - key: VITE_POSTHOG_HOST
+        value: https://eu.i.posthog.com
+    routes:
+      - type: rewrite # SPA: react-router cuida das rotas
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /sw.js # Service Worker do push: sempre a versão mais nova
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+
+  # ── Worker separado (só em plano pago) ───────────────────────────────
+  # - type: worker
+  #   name: withub-worker
+  #   runtime: node
+  #   rootDir: server
+  #   plan: starter
+  #   region: oregon
+  #   buildCommand: npm ci --omit=dev
+  #   startCommand: npm run worker
+  #   envVars:
+  #     - key: NODE_VERSION
+  #       value: 22
+  #     - key: SUPABASE_URL
+  #       sync: false
+  #     - key: SUPABASE_PUBLISHABLE_KEY
+  #       sync: false
+  #     - key: SUPABASE_SECRET_KEY
+  #       sync: false
+  #     - key: SENTRY_DSN
+  #       sync: false

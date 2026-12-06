@@ -1,0 +1,10 @@
+{
+  "_comment": "Resposta gravada da Voyage AI (/v1/embeddings), reduzida a 4 dimensões para o teste.",
+  "object": "list",
+  "data": [
+    { "object": "embedding", "index": 1, "embedding": [0.1, 0.2, 0.3, 0.4] },
+    { "object": "embedding", "index": 0, "embedding": [0.9, 0.1, 0.0, 0.2] }
+  ],
+  "model": "voyage-3.5",
+  "usage": { "total_tokens": 57 }
+}

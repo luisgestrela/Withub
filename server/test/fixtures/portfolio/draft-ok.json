@@ -1,0 +1,41 @@
+{
+  "_comment": "Resposta gravada do modelo para o estudante de teste. Os ids das fontes são trocados no teste pelos ids reais (placeholders {{tipo:ref}}).",
+  "resumo": { "text": "Estudante de Engenharia de Computação no ITA com projetos de robótica avaliados por mentor.", "sourceIds": ["{{profile:perfil}}", "{{project:p-rover}}"] },
+  "formacao": [
+    { "text": "Engenharia de Computação, ITA.", "sourceIds": ["{{profile:perfil}}"] }
+  ],
+  "projetos": [
+    {
+      "projectSourceId": "{{project:p-rover}}",
+      "titulo": "Rover (título que o modelo poderia trocar)",
+      "papel": { "text": "Responsável pelo projeto.", "sourceIds": ["{{project:p-rover}}"] },
+      "descricao": { "text": "Rover com LiDAR para mapear ambientes internos.", "sourceIds": ["{{project:p-rover}}"] },
+      "resultados": [
+        { "text": "Mapeamento concluído e funcionando, segundo o mentor.", "sourceIds": ["{{feedback:11111111-aaaa-4aaa-8aaa-000000000002}}"] },
+        { "text": "Resultado sem fonte, que deve ser descartado.", "sourceIds": ["00000000-0000-4000-8000-000000000000"] }
+      ]
+    },
+    {
+      "projectSourceId": "{{project:p-braco}}",
+      "titulo": "Braço robótico",
+      "papel": { "text": "Calibração da câmera e testes de precisão.", "sourceIds": ["{{contribution:p-braco}}"] },
+      "descricao": { "text": "Braço com visão computacional.", "sourceIds": ["{{project:p-braco}}"] },
+      "resultados": []
+    }
+  ],
+  "competencias": [
+    { "grupo": "tecnicas", "itens": [{ "text": "Robótica", "sourceIds": ["{{tag:p-rover:skill}}"] }] },
+    { "grupo": "tecnologias", "itens": [
+      { "text": "ROS", "sourceIds": ["{{tag:p-rover:technology}}"] },
+      { "text": "OpenCV", "sourceIds": ["{{tag:p-braco:technology}}"] },
+      { "text": "ros", "sourceIds": ["{{tag:p-rover:technology}}"] }
+    ] },
+    { "grupo": "conhecimentos", "itens": [{ "text": "Visão computacional", "sourceIds": ["{{tag:p-braco:knowledge}}"] }] }
+  ],
+  "mentoriasRecebidas": [
+    { "text": "Mentoria de Carlos Mentor no projeto Rover autônomo, com 2 reuniões.", "sourceIds": ["{{mentorship:p-rover:b2222222-2222-4222-8222-222222222222}}"] },
+    { "text": "Item sem sourceIds.", "sourceIds": [] }
+  ],
+  "premiosEEventos": [],
+  "idiomas": []
+}

@@ -1,0 +1,7 @@
+{
+  "_comment": "Resposta gravada para um comentário técnico adequado.",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "end_turn",
+  "parsed_output": { "allowed": true, "category": "ok", "reason": "Crítica técnica educada sobre o projeto." },
+  "usage": { "input_tokens": 398, "output_tokens": 24 }
+}

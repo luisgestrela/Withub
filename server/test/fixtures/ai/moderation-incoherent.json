@@ -1,0 +1,7 @@
+{
+  "_comment": "Resposta gravada incoerente (allowed=true com categoria de problema): deve contar como dúvida.",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "end_turn",
+  "parsed_output": { "allowed": true, "category": "spam", "reason": "Parece propaganda." },
+  "usage": { "input_tokens": 401, "output_tokens": 22 }
+}

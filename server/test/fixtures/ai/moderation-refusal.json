@@ -1,0 +1,7 @@
+{
+  "_comment": "Resposta gravada de recusa do modelo (sem fallback no Haiku).",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "refusal",
+  "parsed_output": null,
+  "usage": { "input_tokens": 400, "output_tokens": 0 }
+}
